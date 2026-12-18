@@ -1,4 +1,11 @@
-# Фотографии iNaturalist
+# Фотографии
+
+## Зоны океана
+
+- [Подводный лес, залив Монтерей](https://commons.wikimedia.org/wiki/File:MBNMS_-_kelp_forest_(28127778655).jpg) · Chad King / NOAA · Public Domain
+- [Кальмар рода Histioteuthis](https://commons.wikimedia.org/wiki/File:Histioteuthis_NOAA.jpg) · L. Madin / NOAA, Census of Marine Life, 2006 · Public Domain
+
+## Обитатели · iNaturalist
 
 Снимки загружаются без изменений при открытии карточки. Для каждого указаны автор, страница снимка и условия использования.
 

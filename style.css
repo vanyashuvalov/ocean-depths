@@ -84,3 +84,11 @@ aside{left:env(safe-area-inset-left,0px)}
 @media(prefers-reduced-motion:reduce){
  article:not([hidden]){transition:none;animation:none}
 }
+#range{font-variant-numeric:tabular-nums;opacity:.76;margin-top:4px}
+#facts h3{margin:16px 0 0;font-size:1em;font-weight:600}
+#facts h3+p{margin-top:4px}
+#latin[hidden]{display:none}
+@media(max-height:520px) and (orientation:landscape){
+ #sheet figure{grid-row:1/4}
+ #facts h3{margin-top:10px}
+}

@@ -98,7 +98,7 @@ function loadPhoto(kind,small=false,priority='high'){
  const src=photoUrl(kind,small)
  if(photoCache.has(src))return photoCache.get(src)
  const image=new Image()
- image.alt=catalog[kind][0]
+ image.alt=zones[kind]?.alt??catalog[kind][0]
  image.referrerPolicy='no-referrer'
  image.fetchPriority=priority
  const pending=new Promise(resolve=>{
@@ -143,22 +143,43 @@ function displayPhoto(kind){
  setTimeout(retry,9000)
 }
 function show(kind){
- const [name,latin,size,metric,habitat,details]=catalog[kind]
+ const zone=zones[kind]
  closing?.cancel();closing=null
  card.hidden=false
  const [,credit,license]=photos[kind]
  const terms=license==='pd'?'Public Domain':license.toUpperCase().replace('CC-','CC ')
  $('figcaption').textContent=credit+' · '+terms
  displayPhoto(kind)
+ // Hide the whole species section so a previous animal's link cannot leak
+ // into a zone card, including when the two photo requests finish out of order.
+ const wiki=$('#latin'),facts=$('#facts'),range=$('#range')
+ wiki.hidden=$('#species').hidden=!!zone
+ facts.hidden=range.hidden=!zone
+ card.scrollTop=sheet.scrollTop=0
+ if(zone){
+  $('h2').textContent=zone.name
+  range.textContent=zone.range
+  facts.replaceChildren()
+  const intro=document.createElement('p')
+  intro.textContent=zone.intro
+  facts.append(intro)
+  for(const [title,body] of zone.facts){
+   const heading=document.createElement('h3'),text=document.createElement('p')
+   heading.textContent=title;text.textContent=body
+   facts.append(heading,text)
+  }
+  return
+ }
+ const [name,latin,size,metric,habitat,details]=catalog[kind]
  $('h2').textContent=name
- const wiki=$('#latin')
  wiki.textContent=latin
  wiki.href='https://en.wikipedia.org/wiki/'+encodeURIComponent(wikiTitle(kind,latin))
  $('#length').textContent=metric+' · '+(size>=1?size.toLocaleString('ru')+' м':Number((size*100).toFixed(1)).toLocaleString('ru')+' см')
- $('strong').textContent=habitat;$('p').textContent=details
+ $('strong').textContent=habitat;$('#species p').textContent=details
  card.scrollTop=sheet.scrollTop=0
 }
-for(const [key,[name]] of Object.entries(catalog)){
+for(const [key,entry] of Object.entries({...zones,...catalog})){
+ const name=entry.name??entry[0]
  const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(key)
  $('nav').append(b);buttons[key]=b
 }
@@ -328,7 +349,7 @@ const caption=$('#caption')
 function label(group,pointer){
  caption.hidden=!group
  if(!group)return
- const {kind}=group[0],name=catalog[kind][0]
+ const {kind}=group[0],name=zones[kind]?'О зоне':catalog[kind][0]
  if(caption.textContent!==name)caption.textContent=name
  // Project the same world anchors as the camera. A single label follows
  // the school centre and stays clear of the highest visible animal.
@@ -336,7 +357,7 @@ function label(group,pointer){
  for(const o of group){
   const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
   const rooted=['kelp','grass','coral','lace','plumose'].includes(kind)
-  const above=rooted?1:({ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
+  const above=rooted?1:({epiPlate:.36,mesoPlate:.5,ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
     squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
   left=min(left,x);right=max(right,x)
   top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted?0:size*above))
@@ -397,6 +418,7 @@ function frame(ms){
  highlight=kind
  label(hovered,pointer)
  const visible=new Set(targets.map(o=>o.kind))
+ for(const o of objects)if(zones[o.kind]&&o.y+o.size*.18>0&&o.y-o.size*.18<H)visible.add(o.kind)
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
   nextPhoto=t+.9

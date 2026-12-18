@@ -354,7 +354,7 @@ function oceanRenderer(canvas){
      const group=schools.get(o.schoolId)
      o.pickId=group[0]?.pickId??(specimens.push(o.kind)-1)
      group.push(o)
-    }else o.pickId=catalog[o.kind]?specimens.push(o.kind)-1:0
+    }else o.pickId=(catalog[o.kind]||zones[o.kind])?specimens.push(o.kind)-1:0
    }
    // Near opaque surfaces reject hidden fragments before the costly light shader.
    frame.visible.sort((a,b)=>b.z-a.z)
