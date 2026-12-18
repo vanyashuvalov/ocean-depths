@@ -11,16 +11,31 @@ function convert(value,k){
  const j=i<0?stops.length-1:i,[a,b]=[stops[j-1],stops[j]]
  return a[1-k]+(b[1-k]-a[1-k])*(value-a[k])/(b[k]-a[k])
 }
-const Y=m=>H*(.12+convert(m,0)-travel)
+const Y=m=>bleed+(bleed?viewHeight:H)*(.12+convert(m,0)-travel)
 // On iOS the large canvas extends below the visible scroll viewport.
 const scrollRange=()=>max(1,document.documentElement.scrollHeight-(document.documentElement.clientHeight||innerHeight))
-let restoredScroll=-1
+const stage=$('main')
+let restoredScroll=-1,bleed=0,viewHeight=0,followByScript=false
+function alignStage(){
+ if(followByScript)stage.style.setProperty('--offset',scrollY+'px')
+}
+addEventListener('scroll',alignStage,{passive:true})
 function resize(){
  // Rotation changes the length of the scrollable document. Preserve the
  // camera's route fraction rather than the old pixel offset.
  const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight
+ // With the browser bars open the drawing buffer is taller than the UI.
+ // Keep pointer projection, ruler and labels in their respective coordinates.
+ bleed=max(0,-(canvas.offsetTop||0))
+ viewHeight=stage.clientHeight||innerHeight
+ if(bleed){
+  stage.style.setProperty('--distance',scrollRange()+'px')
+  followByScript=!CSS.supports('animation-timeline:scroll(root block)')
+  alignStage()
+ }else followByScript=false
  const resized=W&&W!==width
  const scale=min(devicePixelRatio,2)
+ previous=-1
  if(W===width&&H===height&&canvas.width===Math.round(width*scale)&&canvas.height===Math.round(height*scale))return
  W=width;H=height
  if(resized){
@@ -32,18 +47,21 @@ function resize(){
  ppm=pxPerMetre(W,H);previous=-1
 }
 resize();addEventListener('resize',resize)
-if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(canvas)
+if(typeof ResizeObserver!=='undefined'){
+ const observer=new ResizeObserver(resize)
+ observer.observe(canvas);observer.observe(stage);observer.observe($('#route'))
+}
 const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
 function ui(){
  const stride=d<12?1:d<42?2:5
  $('output').textContent=Math.round(d)+' м'
- $('output').style.top=Y(d)+'px'
+ $('output').style.top=(Y(d)-bleed)+'px'
  ticks.forEach((el,i)=>{
   const m=(Math.floor(d/stride)+i-13)*stride
   const visible=m>=0&&m<=500&&abs(Y(m)-Y(d))>23
   el.style.visibility=visible?'visible':'hidden'
   if(!visible)return
-  el.style.top=Y(m)+'px';el.className=m%(stride*5)?'':'major'
+  el.style.top=(Y(m)-bleed)+'px';el.className=m%(stride*5)?'':'major'
   el.textContent=el.className?m:''
  })
 }
@@ -207,7 +225,7 @@ function aimLight(dt){
  const point=mouse||touchLight
  const follow=reducedMotion.matches?1:1-exp(-dt*28)
  spot[0]+=((point?point[0]/W:.5)-spot[0])*follow
- spot[1]+=((point?point[1]/H:min(innerHeight,H)*.5/H)-spot[1])*follow
+ spot[1]+=((point?point[1]/H:(bleed+viewHeight*.5)/H)-spot[1])*follow
  spot[2]=W/min(W,H);spot[3]=H/min(W,H)
  // Undo the camera shear so the physical emitter projects onto the pointer.
  // Use the same world scale as the mesh shaders, including on narrow screens.
@@ -218,7 +236,7 @@ function aimLight(dt){
  lamp[3]=pan
 }
 canvas.onpointerdown=e=>{
- const {clientX:x,clientY:y}=e
+ const x=e.clientX,y=e.clientY+bleed
  if(e.pointerType==='touch'){
   mouse=null
   if(!card.hidden){closeCard();pressed=null;return}
@@ -231,7 +249,7 @@ canvas.onpointerdown=e=>{
  if(!pressed&&highlight&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4)pressed=highlight
 }
 canvas.onpointermove=e=>{
- if(e.pointerType!=='touch'){mouse=[e.clientX,e.clientY];touchLight=null}
+ if(e.pointerType!=='touch'){mouse=[e.clientX,e.clientY+bleed];touchLight=null}
 }
 // Leave a normal vertical swipe to the browser. Only a deliberate hold
 // or a sideways drag takes ownership of the gesture until the finger lifts.
@@ -247,7 +265,7 @@ function trackLight(x,y){
  pressed=null
  hint.hidden=true
  hintShown=true
- touchLight=[x,clamp(y-48,12,H-12)]
+ touchLight=[x,clamp(y-48,bleed+12,bleed+viewHeight-12)]
 }
 function endTouch(){
  clearTimeout(holdTimer)
@@ -256,7 +274,7 @@ function endTouch(){
 canvas.addEventListener('touchmove',e=>{
  if(!gesture)return
  if(e.touches.length!==1){endTouch();pressed=null;return}
- const {clientX:x,clientY:y}=e.touches[0]
+ const x=e.touches[0].clientX,y=e.touches[0].clientY+bleed
  const dx=abs(x-gesture.x),dy=abs(y-gesture.y)
  if(!gesture.aiming){
   if(max(dx,dy)<7)return
@@ -369,8 +387,8 @@ function label(group,pointer){
  }
  const w=caption.offsetWidth,h=caption.offsetHeight
  const x=clamp((left+right-w)/2,12,W-w-12)
- const y=bottom-top>H*.45?pointer[1]-h-28:top>h+26?top-h-14:bottom+h+26<H?bottom+14:pointer[1]-h-32
- caption.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(clamp(y,12,H-h-12))+'px,0)'
+ const y=bottom-top>H*.45?pointer[1]-h-28:top>bleed+h+26?top-h-14:bottom+h+26<bleed+viewHeight?bottom+14:pointer[1]-h-32
+ caption.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(clamp(y-bleed,12,viewHeight-h-12))+'px,0)'
 }
 const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')
 let lastFrame=0,diveSpeed=0
@@ -405,7 +423,7 @@ function frame(ms){
  // Zone names mark the boundaries in the water column, not the benthic zones.
  const width=clamp(W*.174,158,248)
  for(const m of [0,200]){
-  const y=Y(m)+(m===0?max(width*.21,H*.049):0)
+  const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):0)
   if(y<-.5*width||y>H+.65*width)continue
   objects.push({kind:m?'mesoPlate':'epiPlate',size:width,x:width*.52+min(96,W*.21),
    y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})

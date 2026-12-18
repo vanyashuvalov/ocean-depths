@@ -1,11 +1,27 @@
 *{box-sizing:border-box}
 html{scrollbar-width:none;background:#00192a;color:#f5ffff;font:15px/1.5 system-ui,sans-serif}
 ::-webkit-scrollbar{display:none}
-body{height:1200vh;margin:0}
+body{margin:0}
+#route{height:1200vh;position:relative;overflow:clip}
 /* Keep the ocean behind retracting browser bars. The drawer follows the
    visible viewport independently, with safe insets only on its controls. */
 main{position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:visible}
 main>canvas{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100lvh;display:block}
+/* Safari can replace fixed layers at the screen edges with a solid tint.
+   Keep the actual WebGL surface in the scrolling document. Only the route
+   clips it, so overscan never lengthens the dive at the last metre. */
+@media (display-mode:browser) and (max-width:1024px), (display-mode:browser) and (pointer:coarse){
+ #route{--bleed:max(64px,env(safe-area-inset-top,0px));--tail:max(104px,env(safe-area-inset-bottom,0px))}
+ main{position:absolute;bottom:auto;transform:translate3d(0,var(--offset,0px),0);will-change:transform}
+ main>canvas{top:calc(-1 * var(--bleed));height:calc(100% + var(--bleed) + var(--tail));min-height:calc(100lvh + var(--bleed) + var(--tail))}
+ @supports (animation-timeline:scroll(root block)){
+  main{animation:follow-route auto linear both;animation-timeline:scroll(root block)}
+ }
+}
+@keyframes follow-route{
+ from{transform:translate3d(0,0,0)}
+ to{transform:translate3d(0,var(--distance),0)}
+}
 @media(display-mode:standalone){
  html,body{overscroll-behavior:none}
 }
@@ -34,7 +50,7 @@ strong{display:block;font-weight:400;opacity:.76;margin-top:2px}
 p{margin:14px 0 0;color:#ffffffe6}
 a{color:inherit;text-decoration-color:#ffffff55;text-underline-offset:3px}
 a:hover{text-decoration-color:currentColor}
-nav button{position:fixed;bottom:3%;left:3%;clip-path:inset(100%)}
+nav button{position:absolute;bottom:3%;left:3%;clip-path:inset(100%)}
 nav button:focus-visible{clip-path:none;padding:10px;background:#0009;border-radius:10px}
 @media(max-width:680px){
 output{font-size:17px;gap:6px}output:before{width:14px}
@@ -42,7 +58,7 @@ output{font-size:17px;gap:6px}output:before{width:14px}
 
 }
 
-#unsupported{position:fixed;inset:40% 10%;text-align:center}
+#unsupported{position:absolute;inset:40% 10%;text-align:center}
 figure{margin:17px 0 0}
 #photo{height:clamp(130px,24vh,210px);display:grid;place-items:center;border-radius:10px;overflow:hidden;background:#ffffff09;font-size:13px}
 #photo img{width:100%;height:100%;min-height:0;object-fit:contain}
