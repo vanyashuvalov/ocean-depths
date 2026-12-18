@@ -1,0 +1,96 @@
+// Interleaved position, smooth normal, albedo and animation channel.
+// Surface callbacks are sampled only at load time, never during a frame.
+function meshBuilder(){
+ const vertices=[],indices=[],colors=new Map()
+ const {PI,sin,cos,hypot}=Math
+ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]]
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+ function unit(v,otherwise=[0,0,1]){
+  const h=hypot(...v)
+  return h>1e-13?v.map(x=>x/h):otherwise
+ }
+ function rgb(hex){
+  if(!colors.has(hex)){
+   const n=parseInt(hex.slice(1),16)
+   colors.set(hex,[(n>>16)/255,((n>>8)&255)/255,(n&255)/255])
+  }
+  return colors.get(hex)
+ }
+ function grid(nu,nv,fn,color,part=0){
+  const base=vertices.length/10,stride=nv+1
+  if(base+(nu+1)*stride>65535)throw Error('Mesh exceeds WebGL 1 index limit')
+  const pts=[]
+  for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)pts.push(fn(i/nu,j/nv))
+  const close=(a,b)=>hypot(...sub(pts[a],pts[b]))<1e-7
+  for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
+   const k=i*stride+j,l=base+k,u=i/nu,v=j/nv
+   const wrapU=close(j,nu*stride+j),wrapV=close(k-j,k-j+nv)
+   let du=sub(pts[k+(i<nu?stride:wrapU?stride*(1-nu):0)],pts[k-(i?stride:wrapU?stride*(1-nu):0)])
+   let dv=sub(pts[k+(j<nv?1:wrapV?1-nv:0)],pts[k-(j?1:wrapV?1-nv:0)])
+   // Poles converge to one point. Use the neighbouring ring's tangent.
+   if(hypot(...du)<1e-10){
+    const m=k+(j? -1:1);du=sub(pts[m+(i<nu?stride:0)],pts[m-(i?stride:0)])
+   }
+   if(hypot(...dv)<1e-10){
+    const m=k+(i?-stride:stride);dv=sub(pts[m+(j<nv?1:0)],pts[m-(j?1:0)])
+   }
+   const shade=typeof color==='function'?color(u,v):color
+   vertices.push(...pts[k],...unit(cross(du,dv)),...rgb(shade),typeof part==='function'?part(u,v):part)
+   if(i<nu&&j<nv)indices.push(l,l+stride,l+1,l+1,l+stride,l+stride+1)
+  }
+ }
+ function ball([x,y,z],[a,b,h],color,part,nu=12,nv=8){
+  grid(nu,nv,(u,v)=>[x+a*cos(u*2*PI)*sin(v*PI),y-b*cos(v*PI),z+h*sin(u*2*PI)*sin(v*PI)],color,part)
+ }
+ function tube(steps,sides,path,radius,color,part){
+  const spine=Array.from({length:steps+1},(_,i)=>path(i/steps))
+  // Parallel transport keeps narrow stems and tentacles free of axial flips.
+  let last
+  const frames=spine.map((p,i)=>{
+   const t=unit(sub(spine[Math.min(i+1,steps)],spine[Math.max(0,i-1)]))
+   const a=unit(cross(t,last||(Math.abs(t[2])<.9?[0,0,1]:[0,1,0])))
+   const b=cross(a,t);last=b
+   return [a,b]
+  })
+  grid(steps,sides,(u,v)=>{
+   const i=Math.round(u*steps),[a,b]=frames[i],r=typeof radius==='function'?radius(u):radius
+   return spine[i].map((x,k)=>x+r*(a[k]*cos(v*2*PI)+b[k]*sin(v*2*PI)))
+  },color,part)
+ }
+ return {grid,ball,tube,finish:()=>({vertices:new Float32Array(vertices),indices:new Uint16Array(indices)})}
+}
+function modelData(kind){
+ const m=meshBuilder()
+ if(kind.endsWith('Plate'))buildPlate(m,kind)
+ else if(familyOf[kind]===4)buildSwimmers(m,kind)
+ else if(familyOf[kind]===5)buildDrift(m,kind)
+ else if(familyOf[kind]===6)buildBottom(m,kind)
+ else if(['ray','octopus'].includes(kind))buildArms(m,kind)
+ else if(['nettle','comb','squid','siphon'].includes(kind))buildPelagic(m,kind)
+ else if(kind.startsWith('stone')||kind==='sand'||kind==='wall')buildStone(m,kind)
+ else buildReef(m,kind)
+ return m.finish()
+}
+
+// Rounded enamel sign with a metal lip, four fasteners and a suspended bridle.
+function buildPlate(m,kind){
+ const {cos,sin,PI}=Math
+ // Each quadrant ends in a straight run to the next corner.
+ function edge(u,r,z){
+  const k=Math.min(3,Math.floor(4*u)),v=u*4-k
+  const angle=(k+Math.min(1,v*2))*PI/2
+  const x=k===0||k===3?.464:-.464,y=k<2?.138:-.138
+  const f=1-2*Math.max(0,2*v-1)
+  return [x*(k%2?1:f)+r*cos(angle),y*(k%2?f:1)+r*sin(angle),z]
+ }
+ m.grid(64,1,(u,v)=>edge(u,.035,-.029+.041*v),'#46616a')
+ m.grid(64,4,(u,v)=>edge(u,.035-.009*v,.012+.007*sin(v*PI/2)),'#9daea7')
+ m.grid(64,1,(u,v)=>edge(u,.026,.019).map((x,i)=>i===2?x:x*v),'#153234',kind==='epiPlate'?1:2)
+ for(const side of [-1,1]){
+  for(const end of [-1,1])m.ball([side*.443,end*.112,.019],[.014,.014,.009],'#b3ada0',0)
+  m.tube(10,8,u=>[side*.33*(1-u),-.15-u*.19,0],.005,'#769198',0)
+ }
+ m.ball([0,-.35,0],[.029,.029,.029],'#c8b98b',0)
+ if(kind==='epiPlate')m.tube(2,8,u=>[0,-.35-u,0],.006,'#65858d',0)
+ else m.ball([0,-.426,0],[.089,.057,.059],'#b8632c',0)
+}

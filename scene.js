@@ -1,0 +1,372 @@
+// Screen-aligned orthographic camera: x/y are CSS pixels, positive z is
+// towards the diver. The shared depth buffer resolves overlapping habitats.
+function gpuProgram(gl,vs,fs){
+ const prog=gl.createProgram()
+ for(const [type,code] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+  const shader=gl.createShader(type)
+  gl.shaderSource(shader,code);gl.compileShader(shader)
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
+  gl.attachShader(prog,shader)
+ }
+ gl.linkProgram(prog)
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))
+ return prog
+}
+function solidRenderer(gl){
+ const program=gpuProgram(gl,`
+ precision highp float;
+ attribute vec3 position,normal,albedo;
+ attribute float channel;
+ uniform vec3 center,scale;
+ uniform vec4 rotation;
+ uniform vec2 screen;
+ uniform float key;
+ ${lightSpace}
+ uniform float family,time,pan,range;
+ varying vec3 N,C,V;
+ varying vec3 world;
+ varying float material;
+ varying float fog;
+ ${armsMotion}
+ ${pelagicMotion}
+ ${reefMotion}
+ ${swimmersMotion}
+ ${driftMotion}
+ ${bottomMotion}
+ mat2 camTurn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+ void main(){
+  vec3 p=position,n=normal,col=albedo;
+  float phase=rotation.w;
+  if(family<.5)moveArms(p,n,col,channel,time,phase);
+  else if(family<1.5)movePelagic(p,n,col,channel,time,phase);
+  else if(family<2.5)moveReef(p,n,col,channel,time,phase);
+  else if(family==4.)moveSwimmers(p,n,col,channel,time,phase);
+  else if(family==5.)moveDrift(p,n,col,channel,time,phase);
+  else if(family==6.)moveBottom(p,n,col,channel,time,phase);
+  p*=scale;n/=scale;
+  mat2 yaw=camTurn(rotation.x),pitch=camTurn(rotation.y),roll=camTurn(rotation.z);
+  p.xz=yaw*p.xz;n.xz=yaw*n.xz;
+  p.yz=pitch*p.yz;n.yz=pitch*n.yz;
+  p.xy=roll*p.xy;n.xy=roll*n.xy;
+  p+=center;
+  world=p/range;material=channel;
+  V=position;N=normalize(n);C=col;
+  fog=smoothstep(.024,.62,-p.z/range);
+  if(family==2.&&channel<1.5)fog=max(fog,.91*smoothstep(.12,.27,-p.z/range));
+  p.x+=p.z*pan;
+  gl_Position=key< -1.5?shadowPosition(world,key):vec4((p.xy/screen*2.-1.)*vec2(1.,-1.),-p.z/range,1.);
+ }`,`
+ precision highp float;
+ uniform float time,key,family,depth,range,pan;
+ uniform vec2 screen;
+ ${immersionLight}
+ uniform vec4 contact[10];
+ uniform sampler2D enamel;
+ varying vec3 N,C,V;
+ varying vec3 world;
+ varying float material;
+ varying float fog;
+ float hash3(vec3 p){
+  p=fract(p*.1031);p+=dot(p,p.zyx+33.33);return fract((p.x+p.y)*p.z);
+ }
+ void main(){
+  if(key< -1.5){gl_FragColor=storeDepth();return;}
+  if(key>=0.){gl_FragColor=vec4(key,0.,0.,1.);return;}
+  vec3 n=normalize(N);if(n.z<0.)n=-n;
+  vec3 l=localDirection(world,depth);
+  float diffuse=max(0.,dot(n,l));
+  float edge=pow(max(0.,1.-n.z),2.8);
+  vec3 col=C;
+  float rock=family==3.?1.:0.;
+  float sun=exp(-depth*.025);
+  if(family<.5&&material<.5){
+   col=mix(col,col*vec3(.47,.92,1.28),.75);
+   col+=vec3(.22,.69,.76)*pow(1.-n.z,3.)*.56;
+  }
+  if(family>1.5&&family<2.5&&material<2.5){
+   col*=.62+.49*smoothstep(.0,.8,-V.y);
+   col+=vec3(.15,.14,.026)*smoothstep(.4,.95,-V.y)*sun;
+  }
+  if(rock>.5){
+   float vein=sin(19.*V.y+cos(10.*V.z)+2.*sin(V.x*8.));
+   col*=.91+.11*hash3(floor(V*162.))+.037*vein;
+   col+=vec3(.11,.145,.135)*smoothstep(.946,1.,hash3(floor(V*77.)))*diffuse;
+   col*=1.-.35*smoothstep(-.33,.42,V.y);
+   col=mix(col,vec3(.021,.082,.163),.43*smoothstep(-.32,.22,V.y));
+   col+=vec3(.012,.068,.052)*sun*diffuse;
+   // Only nearby surfaces behind an attached animal receive its soft shadow.
+   float shade=0.;
+   for(int i=0;i<10;i++){
+    vec4 c=contact[i];
+    if(c.w>0.){
+     vec3 d=(world-c.xyz)/c.w;
+     shade=max(shade,max(0.,1.-dot(d.xy,d.xy))*smoothstep(0.,.14,-d.z)*(1.-smoothstep(.6,2.,-d.z)));
+    }
+   }
+   col*=1.-.32*shade;
+   if(material>7.5)col*=.83+.17*sin(12.*V.x+V.z*3.);
+  }
+  // Transmitted light is strongest at thin tissue and leaf edges.
+  if(family==2.&&material<2.5)col+=C*vec3(.38,.33,.1)*sun*max(0.,-dot(n,l));
+  if((family==5.&&material<9.)||(family==1.&&material<5.))
+   col+=vec3(.1,.21,.27)*edge*(.55+sun);
+  vec2 uv=(world.xy+vec2(world.z*pan,0.))*range/screen;
+  col=immersed(col,world,n,uv,depth,time,rock>.5?.06:family==4.?.93:.53);
+  vec3 sea=mix(vec3(.0,.55,.625)*exp(-world.y*2.)+vec3(.0,.02,.117),vec3(.009,.049,.098),smoothstep(0.,305.,depth));
+  col=mix(col,sea*daylight(depth)+backscatter(uv,depth,time,3.5),fog*.96);
+  col+=sun*vec3(.012,.067,.076)*smoothstep(.035,.31,-world.z);
+  if(family==7.&&material>.5){
+   vec2 label=vec2(V.x+.5,(V.y/.35+.5+material-1.)*.5);
+   float ink=texture2D(enamel,label).a;
+   // Keep the retroreflective inscription legible outside the main beam.
+   col=mix(col,vec3(.76,.94,.89)*(.87+.13*cone(uv)),ink);
+  }
+  gl_FragColor=vec4(col,1.);
+ }`)
+ const un={}
+ for(const k of ['torch','emitter','contact','center','scale','rotation','screen','family','time','pan','range','depth','key'])un[k]=gl.getUniformLocation(program,k)
+ const attrs=['position','normal','albedo','channel'].map(k=>gl.getAttribLocation(program,k))
+ // Rasterise the two inscriptions once. Texture unit zero belongs to shadows.
+ const paint=document.createElement('canvas')
+ paint.width=1024;paint.height=720
+ const ctx=paint.getContext('2d')
+ ctx.textAlign='center';ctx.fillStyle='white'
+ for(const [i,name] of ['Эпипелагиаль','Мезопелагиаль'].entries()){
+  ctx.font='600 91px system-ui'
+  ctx.fillText(name,512,165+i*360,825)
+  ctx.font='500 66px system-ui'
+  ctx.fillText(i?'200–1000 м':'0–200 м',512,264+i*360)
+ }
+ gl.useProgram(program)
+ gl.uniform1i(gl.getUniformLocation(program,'enamel'),1)
+ gl.uniform1i(gl.getUniformLocation(program,'torchMap'),2)
+ gl.activeTexture(gl.TEXTURE1)
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,paint)
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+ for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
+ gl.activeTexture(gl.TEXTURE0)
+ const library=new Map()
+ function mesh(kind){
+  if(library.has(kind))return library.get(kind)
+  const {vertices,indices}=modelData(kind)
+  const upload=(target,data)=>{
+   const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b
+  }
+  const family=kind.endsWith('Plate')?7:familyOf[kind]??(['ray','octopus'].includes(kind)?0:['nettle','comb','squid','siphon'].includes(kind)?1:catalog[kind]?2:3)
+  const obj={points:upload(gl.ARRAY_BUFFER,vertices),faces:upload(gl.ELEMENT_ARRAY_BUFFER,indices),count:indices.length,family}
+  library.set(kind,obj);return obj
+ }
+ return {
+  begin(w,h,t,depth,pan,range,objects,spot,lamp){
+   const contacts=new Float32Array(40)
+   let at=0
+   for(const {kind,x,y,z,size} of objects){
+    if(!['crab','redcrab','star','octopus','lace','coral'].includes(kind)||y<0||y>h)continue
+    const r=size*(kind.endsWith('crab')?.86:kind==='octopus'?.29:kind==='star'?.6:.36)
+    contacts.set([x/range,(y+.2*r)/range,z/range,r/range],at)
+    if((at+=4)===contacts.length)break
+   }
+   gl.useProgram(program);gl.uniform4fv(un.contact,contacts);gl.uniform2f(un.screen,w,h)
+   gl.uniform4fv(un.torch,spot);gl.uniform4fv(un.emitter,lamp)
+   gl.uniform1f(un.time,t);gl.uniform1f(un.depth,depth);gl.uniform1f(un.pan,pan);gl.uniform1f(un.range,range)
+  },
+  draw({kind,x,y,z,size,yaw=0,pitch=0,roll=0,seed=0},id){
+   const m=mesh(kind)
+   gl.bindBuffer(gl.ARRAY_BUFFER,m.points);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.faces)
+   attrs.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,i===3?1:3,gl.FLOAT,false,40,i*12)})
+   gl.uniform3f(un.center,x,y,z);gl.uniform3fv(un.scale,typeof size==='number'?[size,size,size]:size)
+   gl.uniform4f(un.rotation,yaw,pitch,roll,seed)
+   gl.uniform1f(un.key,id);gl.uniform1f(un.family,m.family)
+   gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)
+  }
+ }
+}
+function plankton(gl){
+ const program=gpuProgram(gl,`
+ attribute vec3 point;
+ uniform vec4 motion;
+ uniform float depth;
+ ${torchLight}
+ varying float intensity,blur;
+ void main(){
+  float z=point.z;
+  vec2 q=point.xy+vec2(.018*sin(motion.x*.28+point.y*45.)+motion.z*z,-motion.x*(.004+.009*z)+motion.y*(.57+.43*z));
+  gl_Position=vec4(fract(q)*2.-1.,.65-z,1.);
+  // Close particles have broad, faint discs. Small distant grains remain sharp.
+  blur=smoothstep(.87,1.,z);
+  gl_PointSize=(.85+2.4*z*z+9.*blur)*motion.w;
+  intensity=(.07+.24*z)*(.78+.22*sin(1.35*motion.x+point.x*270.))*(1.-.78*blur);
+  intensity*=daylight(depth).b+1.85*cone(vec2(fract(q.x),1.-fract(q.y)))*night(depth);
+ }`,`
+ precision mediump float;
+ varying float intensity,blur;
+ void main(){
+  vec2 q=gl_PointCoord-.5;
+  float r=length(q);
+  float a=mix(exp(-15.*r*r),1.-smoothstep(.19,.5,r),blur)*intensity;
+  gl_FragColor=vec4(vec3(.71,.97,1.)*a,a);
+ }`)
+ const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf)
+ gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from({length:2850},()=>Math.random()),gl.STATIC_DRAW)
+ const loc=gl.getAttribLocation(program,'point'),motion=gl.getUniformLocation(program,'motion')
+ const torch=gl.getUniformLocation(program,'torch'),meters=gl.getUniformLocation(program,'depth')
+ return (time,travel,pan,ratio,spot,d)=>{
+  gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buf)
+  gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0)
+  gl.uniform4fv(torch,spot);gl.uniform1f(meters,d)
+  gl.uniform4f(motion,time,travel,pan,ratio)
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+  gl.drawArrays(gl.POINTS,0,950);gl.disable(gl.BLEND)
+ }
+}
+// A point inside the school has fish on every side. This also covers
+// the open space left when sardines move away from the pointer.
+function insideSchool(group,x,y,pan){
+ const angles=group.map(o=>Math.atan2(o.y-y,o.x+o.z*pan-x)).sort((a,b)=>a-b)
+ if(angles.length<3||angles.at(-1)-angles[0]<Math.PI)return false
+ return angles.every((a,i)=>!i||a-angles[i-1]<=Math.PI)
+}
+// Sample only visible surfaces around the pointer. The nearest silhouette
+// wins across gaps, with extra reach for thin fronds and branching colonies.
+const fineShapes=new Set(['kelp','grass','lace','coral','plumose','siphon','nettle','egg','krill'])
+function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
+ let best=Infinity,id=0
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const candidate=pixels[4*(y*w+x)]
+  if(!candidate)continue
+  const d=(x-cx)**2+(y-cy)**2
+  const radius=(fineShapes.has(kinds[candidate])?22:11)+(touch?7:0)
+  // Hysteresis avoids flickering between two blades swaying in the current.
+  const score=d*(candidate===previous?.6:1)
+  if(d<=radius*radius&&score<best){best=score;id=candidate}
+ }
+ return id
+}
+function oceanRenderer(canvas){
+ const gl=canvas.getContext('webgl',{antialias:true,alpha:false})
+ if(!gl)return null
+ const background=water(gl),snow=plankton(gl)
+ const solid=solidRenderer(gl),fish=fishRenderer(gl)
+ const target=gl.createFramebuffer(),idTexture=gl.createTexture(),depthBuffer=gl.createRenderbuffer()
+ // A separate RGBA target works in WebGL 1 without depth texture extensions.
+ // Never sample the render attachment during the shadow or ID pass.
+ const shadow=gl.createFramebuffer(),map=gl.createTexture(),zBuffer=gl.createRenderbuffer()
+ gl.bindFramebuffer(gl.FRAMEBUFFER,shadow)
+ const torchMap=gl.createTexture()
+ for(const texture of [map,torchMap]){
+  gl.bindTexture(gl.TEXTURE_2D,texture)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1024,1024,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+  for(const mode of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,mode,gl.NEAREST)
+  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
+ }
+ gl.bindRenderbuffer(gl.RENDERBUFFER,zBuffer)
+ gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,1024,1024)
+ gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,zBuffer)
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+ const white=gl.createTexture()
+ gl.bindTexture(gl.TEXTURE_2D,white)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]))
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+ let current,lastPointer,lastDepth,fw=0,fh=0
+ function render(frame,pick,shadowPass=false){
+  if(!pick&&!shadowPass){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,shadow)
+   gl.disable(gl.DITHER)
+   gl.clearColor(1,1,1,1)
+   // Reuse the depth buffer. Only the transition needs both shadow cameras.
+   for(const [pass,texture] of [[-2,map],[-3,torchMap]]){
+    if(pass===-2?frame.depth>=100:frame.depth<=32)continue
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0)
+    render(frame,false,pass)
+   }
+   gl.clearColor(0,0,0,0)
+   gl.enable(gl.DITHER)
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  }
+  gl.activeTexture(gl.TEXTURE2)
+  gl.bindTexture(gl.TEXTURE_2D,pick||shadowPass?white:torchMap)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.bindTexture(gl.TEXTURE_2D,pick||shadowPass?white:map)
+  const {w,h,t,depth,pan,travel,objects}=frame,range=Math.max(w,h)*1.6
+  const key=o=>shadowPass?shadowPass:pick?o.pickId/255:-1
+  if(shadowPass)gl.viewport(0,0,1024,1024)
+  else gl.viewport(0,0,pick?w:canvas.width,pick?h:canvas.height)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  if(!pick&&!shadowPass){gl.disable(gl.DEPTH_TEST);background(t,depth,frame.spot)}
+  gl.enable(gl.DEPTH_TEST)
+  solid.begin(w,h,t,depth,pan,range,objects,frame.spot,frame.lamp)
+  for(const o of objects)if(!o.fish)solid.draw(o,key(o))
+  fish.begin(w,h,t,depth,frame.spot,frame.lamp)
+  for(const o of objects)if(o.fish)fish.draw(o.x,o.y,o.size,o.beat,o.kind==='sardine',o.angle,1,o.yaw,o.kind,o.z,pan,range,key(o))
+  if(!pick&&!shadowPass)snow(t,travel,pan,canvas.width/w,frame.spot,depth)
+ }
+ let hoverId=0,sampled=-1,outline=null
+ const sample=new Uint8Array(59*59*4)
+ let specimens=[],schools
+ return {
+  draw(frame){
+   current=frame
+   specimens=[null];schools=new Map()
+   for(const o of frame.objects){
+    if(o.schoolId){
+     if(!schools.has(o.schoolId))schools.set(o.schoolId,[])
+     const group=schools.get(o.schoolId)
+     o.pickId=group[0]?.pickId??(specimens.push(o.kind)-1)
+     group.push(o)
+    }else o.pickId=catalog[o.kind]?specimens.push(o.kind)-1:0
+   }
+   // Refresh the silhouette every frame, but only synchronise with the
+   // GPU on pointer movement or when an animal swims under a still mouse.
+   if(!frame.pointer){hoverId=0;sampled=-1}
+   else if(frame.depth!==lastDepth||frame.pointer!==lastPointer||frame.t-sampled>=.055){
+    hoverId=this.pick(...frame.pointer,true)
+    sampled=frame.t
+   }else if(hoverId)mask()
+   lastPointer=frame.pointer;lastDepth=frame.depth
+   render(frame,false)
+   if(!hoverId||!specimens[hoverId])return null
+   if(!outline)outline=silhouette(gl)
+   outline(idTexture,hoverId,frame.w,frame.h)
+   return frame.objects.filter(o=>o.pickId===hoverId)
+  },
+  pick(x,y,instance=false,touch=false){
+   if(!current||x<0||y<0||x>=current.w||y>=current.h)return null
+   mask()
+   gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+   const r=touch?29:22,px=Math.floor(x),py=fh-1-Math.floor(y)
+   const x0=Math.max(0,px-r),y0=Math.max(0,py-r)
+   const w=Math.min(fw,px+r+1)-x0,h=Math.min(fh,py+r+1)-y0
+   gl.readPixels(x0,y0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,sample)
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+   // Direct hits precede group interiors, then the expanded silhouette.
+   let id=sample[4*((py-y0)*w+px-x0)]
+   if(!id)for(const group of schools.values()){
+    if(insideSchool(group,x,y,current.pan)){id=group[0].pickId;break}
+   }
+   if(!id)id=nearbyId(sample,w,h,px-x0,py-y0,specimens,hoverId,touch)
+   return instance?id:specimens[id]
+  }
+ }
+ function mask(){
+   const {w,h}=current
+   gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+   if(fw!==w||fh!==h){
+    // RGBA4 cannot encode all visible individuals in one channel. Use a byte texture.
+    gl.bindTexture(gl.TEXTURE_2D,idTexture)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,idTexture,0)
+    gl.bindRenderbuffer(gl.RENDERBUFFER,depthBuffer)
+    gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depthBuffer)
+    fw=w;fh=h
+   }
+   gl.disable(gl.DITHER)
+   render(current,true)
+   gl.enable(gl.DITHER)
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+ }
+}

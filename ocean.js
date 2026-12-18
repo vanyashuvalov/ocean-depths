@@ -1,0 +1,319 @@
+const $=s=>document.querySelector(s),canvas=$('#life'),renderer=oceanRenderer(canvas)
+let objects=[],pan=0
+const {sin,cos,PI,exp,abs,min,max}=Math
+let W,H,ppm,d=0,travel=0,targets=[],mouse=null,clock=0,previous=-1
+// Give shallow habitats more scrolling room. The metre reading and all
+// encounter positions are inverse mappings of the same route.
+const stops=[[0,0],[12,.74],[40,1.52],[100,2.85],[200,4.85],[300,6.85],[400,8.85],[500,10.85]]
+function convert(value,k){
+ const i=stops.findIndex(pair=>pair[k]>=value)
+ if(i===0)return 0
+ const j=i<0?stops.length-1:i,[a,b]=[stops[j-1],stops[j]]
+ return a[1-k]+(b[1-k]-a[1-k])*(value-a[k])/(b[k]-a[k])
+}
+const Y=m=>H*(.12+convert(m,0)-travel)
+function resize(){
+ W=innerWidth;H=innerHeight
+ const scale=min(devicePixelRatio,2)
+ canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
+ ppm=pxPerMetre(W,H);previous=-1
+}
+resize();addEventListener('resize',resize)
+const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
+function ui(){
+ const stride=d<12?1:d<42?2:5
+ $('output').textContent=Math.round(d)+' м'
+ $('output').style.top=Y(d)+'px'
+ ticks.forEach((el,i)=>{
+  const m=(Math.floor(d/stride)+i-13)*stride
+  const visible=m>=0&&m<=500&&abs(Y(m)-Y(d))>23
+  el.style.visibility=visible?'visible':'hidden'
+  if(!visible)return
+  el.style.top=Y(m)+'px';el.className=m%(stride*5)?'':'major'
+  el.textContent=el.className?m:''
+ })
+}
+const card=$('article'),buttons={}
+function closeCard(){card.hidden=true}
+// The Pacific sardine is covered by its species article. The hydrocoral
+// has no dedicated English page, so link to the genus listing the species.
+function wikiTitle(kind,latin){
+ return ({siphon:'Marrus',lace:'Stylaster',sardine:'Sardinops',ray:'Bat_ray',nettle:'Chrysaora_fuscescens',
+  rockfish:'Yelloweye_rockfish',shark:'Blue_shark',sablefish:'Sablefish',comb:'Lampocteis',
+  anchovy:'Californian_anchovy',mackerel:'Chub_mackerel',salmon:'Chinook_salmon',tuna:'Pacific_bluefin_tuna',
+  leopard:'Leopard_shark',mola:'Ocean_sunfish',seal:'Harbor_seal',lion:'California_sea_lion',
+  crab:'Dungeness_crab',sunflower:'Sunflower_sea_star',market:'Doryteuthis_opalescens',
+  cucumber:'California_sea_cucumber',egg:'Phacellophora',hake:'North_Pacific_hake'})[kind]||latin.replaceAll(' ','_')
+}
+// Reuse the browser's image request across hover, selection and reopening.
+// A rejected request must leave the cache so a retry can actually fetch it.
+const photoCache=new Map()
+function photoUrl(kind,small){
+ const src=photos[kind][0]
+ // Use the bucket's regional endpoint for the fallback if the global host stalls.
+ return small?src.replace('/medium.','/small.').replace('.s3.amazonaws.', '.s3.us-east-1.amazonaws.'):src
+}
+function loadPhoto(kind,small=false,priority='high'){
+ const src=photoUrl(kind,small)
+ if(photoCache.has(src))return photoCache.get(src)
+ const image=new Image()
+ image.alt=catalog[kind][0]
+ image.referrerPolicy='no-referrer'
+ image.fetchPriority=priority
+ const pending=new Promise(resolve=>{
+  image.onload=()=>resolve(image)
+  image.onerror=()=>{photoCache.delete(src);resolve(null)}
+ })
+ photoCache.set(src,pending)
+ image.src=src
+ return pending
+}
+let selection=0,nextPhoto=0
+function displayPhoto(kind){
+ const id=++selection,slot=$('#photo'),credit=$('figcaption')
+ let ready=false
+ slot.textContent='Загружаю фото…'
+ credit.hidden=true
+ function render(image){
+  if(id!==selection||!image)return
+  ready=true
+  slot.replaceChildren(image)
+  credit.hidden=false
+ }
+ function retry(){
+  if(id!==selection||ready)return
+  const button=document.createElement('button')
+  button.textContent='Загрузить фото ещё раз'
+  button.onclick=()=>{
+   photoCache.delete(photoUrl(kind));photoCache.delete(photoUrl(kind,true))
+   displayPhoto(kind)
+  }
+  slot.replaceChildren(button)
+ }
+ // A slow full image can upgrade the thumbnail only in its own card.
+ const full=loadPhoto(kind)
+ full.then(render)
+ setTimeout(async()=>{
+  if(id!==selection||ready)return
+  const preview=await loadPhoto(kind,true)
+  if(!ready)render(preview)
+  if(!preview&&!(await full))retry()
+ },photoCache.has(photoUrl(kind,true))?0:350)
+ setTimeout(retry,9000)
+}
+function show(kind){
+ const [name,latin,size,metric,habitat,details]=catalog[kind]
+ card.hidden=false
+ const [,credit,license]=photos[kind]
+ const terms=license==='pd'?'Public Domain':license.toUpperCase().replace('CC-','CC ')
+ $('figcaption').textContent=credit+' · '+terms
+ displayPhoto(kind)
+ $('h2').textContent=name
+ const wiki=$('#latin')
+ wiki.textContent=latin
+ wiki.href='https://en.wikipedia.org/wiki/'+encodeURIComponent(wikiTitle(kind,latin))
+ $('#length').textContent=metric+' · '+(size>=1?size.toLocaleString('ru')+' м':Number((size*100).toFixed(1)).toLocaleString('ru')+' см')
+ $('strong').textContent=habitat;$('p').textContent=details
+ card.scrollTop=0
+}
+for(const [key,[name]] of Object.entries(catalog)){
+ const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(key)
+ $('nav').append(b);buttons[key]=b
+}
+$('#close').onclick=closeCard
+addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()})
+addEventListener('scroll',closeCard)
+function mark(kind,x,y,w,h){
+ if(x+w<0||x-w>W||y+h<0||y-h>H)return
+ targets.push({kind,x,y,w:max(10,w),h:max(10,h)})
+}
+// Remember the animal at press time so that a swimming fish cannot outrun a tap.
+let pressed,highlight,touchLight
+const spot=new Float32Array([.5,.5,1,1]),lamp=new Float32Array(4)
+function aimLight(dt){
+ // Keep touch aiming independent of hover and native vertical scrolling.
+ const point=mouse||touchLight
+ const follow=reducedMotion.matches?1:1-exp(-dt*28)
+ spot[0]+=((point?point[0]/W:.5)-spot[0])*follow
+ spot[1]+=((point?point[1]/H:.5)-spot[1])*follow
+ spot[2]=W/min(W,H);spot[3]=H/min(W,H)
+ // Undo the camera shear so the physical emitter projects onto the pointer.
+ // Use the same world scale as the mesh shaders, including on narrow screens.
+ const range=max(W,H)*1.6
+ lamp[2]=max(.48*min(W,H),.22*max(W,H))/range
+ lamp[0]=spot[0]*W/range-pan*lamp[2]
+ lamp[1]=spot[1]*H/range
+ lamp[3]=pan
+}
+canvas.onpointerdown=e=>{
+ const {clientX:x,clientY:y}=e
+ if(e.pointerType!=='mouse')touchLight=[x,y]
+ pressed=renderer.pick(x,y,false,e.pointerType==='touch')
+ // Preserve the displayed target if a swaying leaf moves off the cursor
+ // between the last painted frame and the press.
+ if(!pressed&&highlight&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4)pressed=highlight
+}
+canvas.onpointermove=e=>{if(e.pointerType==='mouse'){mouse=[e.clientX,e.clientY];touchLight=null}else touchLight=[e.clientX,e.clientY]}
+canvas.onpointercancel=()=>{pressed=null;mouse=null;touchLight=null}
+canvas.onpointerleave=()=>mouse=null
+canvas.onclick=e=>{
+ const key=pressed;pressed=null
+ if(key)show(key);else closeCard()
+}
+const sardines=school()
+function hakeSchool(depth,time){
+ if(abs(Y(depth)-H/2)>H)return
+ // Each fish trails a slightly different stretch of the same curved track.
+ // The shoal narrows at the ends. A shared turn travels through it as a wave.
+ const wide=W/ppm,columns=max(3,Math.floor(wide/.69))
+ for(let j=0;j<columns;j++){
+  const u=(j+.5)/columns-.5
+  const count=abs(u)>.35?2:abs(u)<.18?4:3
+  for(let row=0;row<count;row++){
+   const i=j*7+row,k=row-(count-1)*.5
+   const p=formation(time,.39,depth,wide*.135,.595,j-(columns-1)*.5,k,i)
+   fish('hake',W/2+ppm*p.x,Y(depth)+ppm*p.y,time*4.3+i*.78+p.stroke,p.angle,p.yaw,'hake'+depth,p.z)
+  }
+ }
+}
+function fish(kind,x,y,beat,angle,yaw,schoolId,offset){
+ const size=catalog[kind][2]*ppm
+ if(y<-size*.36||y>H+size*.36)return
+ const half=size*(.1+.4*abs(cos(yaw)))
+ const z=ppm*(.11+(offset??.1*sin(beat*.32)))
+ objects.push({kind,x,y,z,size,fish:true,beat,angle,yaw,schoolId})
+ mark(kind,x+pan*z,y,half,size*(.125+.33*abs(sin(angle))))
+}
+function creature(kind,x,y,seed=0){
+ // The folded octopus occupies less space than its fully extended span.
+ const size=ppm*catalog[kind][2]*(kind==='octopus'?.72:1)
+ if(y<-size*(kind==='nettle'?3.4:1.6)||y>H+size)return
+ const z=kind==='octopus'?-.29*ppm:.14*ppm
+ objects.push({kind,x,y,z,size,seed,roll:kind==='ray'?-.5+.29*cos(.37*clock):0,
+  yaw:(kind==='octopus'?.18:.27)*sin(clock*.61+seed)})
+ mark(kind,x,y,size*(kind==='squid'?1:.52),size*({octopus:.26,ray:.32,squid:1.2}[kind]||.55))
+ if(kind==='nettle')mark(kind,x,y+size*1.35,size*.44,size*1.35)
+}
+function inhabitants(dt){
+ const t=clock,w=W/ppm
+ if(d<65){
+  const x=W*(.514+.087*sin(.37*t)),y=Y(6.86)+.135*ppm*cos(t*.65)
+  creature('ray',x,y)
+  const base=Y(3.16)
+  const threats=mouse?[[ (mouse[0]-W/2)/ppm,(mouse[1]-base)/ppm,.34]]:[]
+  // Many small steps preserve separation as the frame rate changes.
+  for(let left=dt;left>0;left-=1/90)sardines.swim(min(left,1/90),t,w*.74,threats)
+  const centre=sardines.group.reduce((sum,f)=>sum+f.x,0)/sardines.group.length
+  for(const f of sardines.group){
+   const angle=clamp(f.vy/(abs(f.vx)+.18),-.55,.55)*cos(f.yaw)
+   fish('sardine',W/2+f.x*ppm,base+(f.y-.13*(f.x-centre)+.045*sin(2.7*f.x+t*.55))*ppm,f.beat,angle-.06,f.yaw,"sardines",.1*sin(f.beat*.11+f.y*9))
+  }
+  for(let i=0;i<3;i++)creature('nettle',W*([.33,.58,.72][i]+.062*sin(.34*t+i)),Y([19,24,17][i])+ppm*.065*sin(1.5*t+i),i)
+ }
+ // A lingcod holds a rocky ambush site. Brief lunges interrupt long rests.
+ const lunge=exp(-(((t%15)-7)**2)/.32)
+ fish('lingcod',W*.735-.24*ppm*lunge,Y(43)-ppm*(.105+.025*sin(t)+.12*lunge),t*1.2+3*lunge,.05,-.17)
+ creature('octopus',W*.29+ppm*.045*sin(.43*t),Y(73)-ppm*.146)
+ fish('rockfish',W*.65+ppm*.09*sin(.56*t),Y(108)+.08*ppm*cos(.8*t),t*2.5,-.06+.05*sin(t),-.27+.24*sin(.7*t))
+ for(const depth of [153,269])hakeSchool(depth,t)
+ const s=patrol(t,0,w)
+ fish('shark',W/2+s.x*ppm,Y(214)+s.y*ppm,s.beat,s.angle,s.yaw,null,s.z)
+ for(const [i,m] of [226,315,419].entries())creature('squid',W*(.52+.18*sin(.45*t+i)),Y(m)+ppm*.12*cos(.7*t+i),i)
+ for(const [i,m] of [344,459].entries()){
+  fish('thornyhead',W*(i?.64:.74),Y(m)-ppm*(.06+.012*sin(t)),t*.94,-.025,-.19)
+ }
+ for(const [i,m] of [379,386,438,487].entries()){
+  const p=cruise(t,.26+.019*i,m,w*.31,.145)
+  fish('sablefish',W*.5+p.x*ppm,Y(m)+p.y*ppm,t*2.6+i+.76*p.stroke,p.angle,p.yaw,null,p.z)
+ }
+ for(let i=0;i<8;i++)creature('comb',W*(.18+.64*((i*.618+.45)%1))+.12*ppm*sin(t*.26+i),Y(400+i*12)+.08*ppm*cos(t*.5+i),i)
+ creature('siphon',W*(.52+.065*sin(t*.28)),Y(500)+.045*ppm*sin(t*.64))
+}
+function habitat(o){
+ objects.push(o)
+ if(!catalog[o.kind])return
+ const height=typeof o.size==='number'?o.size:o.size[1]
+ const rooted=['kelp','grass','coral','lace'].includes(o.kind)||(familyOf[o.kind]===6&&o.kind!=='sunflower')
+ const width=o.kind==='kelp'?o.size[0]*.13:height*.44
+ mark(o.kind,o.x+o.z*pan,o.y-(rooted?height*.5:0),width,height*.5)
+}
+const caption=$('#caption')
+function label(group){
+ caption.hidden=!group
+ if(!group)return
+ const {kind}=group[0],name=catalog[kind][0]
+ if(caption.textContent!==name)caption.textContent=name
+ // Project the same world anchors as the camera. A single label follows
+ // the school centre and stays clear of the highest visible animal.
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+ for(const o of group){
+  const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
+  const rooted=['kelp','grass','coral','lace','plumose'].includes(kind)
+  const above=rooted?1:({ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
+    squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
+  left=min(left,x);right=max(right,x)
+  top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted?0:size*above))
+ }
+ const w=caption.offsetWidth,h=caption.offsetHeight
+ const x=clamp((left+right-w)/2,12,W-w-12)
+ const y=bottom-top>H*.45?mouse[1]-h-28:top>h+26?top-h-14:bottom+h+26<H?bottom+14:mouse[1]-h-32
+ caption.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(clamp(y,12,H-h-12))+'px,0)'
+}
+const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')
+let lastFrame=0,diveSpeed=0
+// Native scroll sets the destination. A critically damped camera keeps
+// the ruler, hit targets and scenery together without overshooting a stop.
+function dive(target,dt,instant){
+ const delta=target-travel
+ if(instant||abs(delta)*H<.15){
+  travel=target
+  diveSpeed=0
+  return
+ }
+ if(delta*diveSpeed<0)diveSpeed=0
+ const rate=23,decay=exp(-rate*dt),v=diveSpeed-rate*delta
+ const remaining=(delta-v*dt)*decay
+ if(remaining*delta<=0){travel=target;diveSpeed=0;return}
+ travel=target-remaining
+ diveSpeed=(diveSpeed-rate*v*dt)*decay
+}
+function frame(ms){
+ const t=ms/1000,dt=min(.075,t-lastFrame);lastFrame=t;clock+=dt
+ const target=clamp(scrollY/(document.documentElement.scrollHeight-H),0,1)*10.47
+ dive(target,dt,previous<0||reducedMotion.matches)
+ d=convert(travel+min(.38,travel*.55),1)
+ if(previous!==d){ui();previous=d}
+ const aim=mouse?(mouse[0]/W-.5)*.117:0
+ pan+=(aim+.022*sin(clock*.23)-pan)*(1-exp(-dt*3))
+ objects=[];targets=[]
+ coast(W,H,ppm,Y,habitat,clock)
+ inhabitants(dt)
+ encounters(clock)
+ // Zone names mark the boundaries in the water column, not the benthic zones.
+ const width=clamp(W*.174,158,248)
+ for(const m of [0,200]){
+  const y=Y(m)+(m===0?max(width*.21,H*.049):0)
+  if(y<-.5*width||y>H+.65*width)continue
+  objects.push({kind:m?'mesoPlate':'epiPlate',size:width,x:width*.52+min(96,W*.21),
+   y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
+ }
+ aimLight(dt)
+ const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer:mouse,spot,lamp})
+ const kind=hovered?.[0].kind
+ if(kind&&kind!==highlight&&abs(diveSpeed)<.45)loadPhoto(kind)
+ highlight=kind
+ label(hovered)
+ const visible=new Set(targets.map(o=>o.kind))
+ // Warm one visible thumbnail at a time instead of fetching the whole atlas.
+ if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
+  nextPhoto=t+.9
+  const candidate=targets.filter(o=>!photoCache.has(photoUrl(o.kind,true)))
+   .sort((a,b)=>abs(a.y-H/2)-abs(b.y-H/2))[0]
+  if(candidate)loadPhoto(candidate.kind,true,'low')
+ }
+ for(const [kind,b] of Object.entries(buttons))if(b.hidden===visible.has(kind))b.hidden=!b.hidden
+ canvas.style.cursor=hovered?'pointer':'default'
+ requestAnimationFrame(frame)
+}
+if(renderer)requestAnimationFrame(frame)
+else $('#unsupported').hidden=false
