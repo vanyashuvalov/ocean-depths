@@ -1,3 +1,5 @@
+// A single radius multiplier keeps the beam, shadow camera and haze aligned.
+const beamWidth=1.5
 // A full-screen water column. Perspective compresses the ripples into the horizon.
 function water(gl){
  const program=gl.createProgram()
@@ -122,7 +124,7 @@ vec3 daylight(float d){
 }
 float night(float d){return smoothstep(32.,100.,d);}
 float cone(vec2 uv){
- float r=length((uv-torch.xy)*torch.zw);
+ float r=length((uv-torch.xy)*torch.zw)/${beamWidth};
  return .59*exp(-26.*r*r)+.48*(1.-smoothstep(.17,.295,r))+.095*exp(-6.*r*r);
 }
 `
@@ -132,7 +134,7 @@ float cone(vec2 uv){
 const waterMist=`
 vec3 backscatter(vec2 uv,float meters,float t,float limit){
  if(meters<=32.||limit<=0.)return vec3(0.);
- vec2 q=(uv-torch.xy)*torch.zw;
+ vec2 q=(uv-torch.xy)*torch.zw/${beamWidth};
  float r2=dot(q,q);
  float end=min(limit,3.5),sum=0.;
  for(int i=0;i<6;i++){
@@ -160,7 +162,7 @@ vec4 projectTorch(vec3 p){
  vec3 q=p-emitter.xyz;
  float z=-q.z,front=emitter.z*.11,back=emitter.z*6.;
  vec2 xy=q.xy+vec2(emitter.w*q.z,0.);
- return vec4(xy*1.14,((back+front)*z-2.*back*front)/(back-front),z);
+ return vec4(xy*(1.14/${beamWidth}),((back+front)*z-2.*back*front)/(back-front),z);
 }
 vec4 shadowPosition(vec3 p,float pass){
  return pass< -2.5?projectTorch(p):vec4(projectSun(p),1.);
@@ -225,7 +227,11 @@ vec3 immersed(vec3 rgb,vec3 p,vec3 n,vec2 uv,float meters,float t,float gloss){
  vec3 delta=emitter.xyz-p;
  float distance2=max(dot(delta,delta),.000001);
  vec3 lampDir=delta*inversesqrt(distance2);
- float cosine=dot(lampDir,normalize(vec3(-emitter.w,0.,1.)));
+ // Scale the tangent of the cone angle, leaving the physical direction
+ // and the inverse-square distance unchanged for specular reflections.
+ vec3 axis=normalize(vec3(-emitter.w,0.,1.));
+ float parallel=dot(lampDir,axis);
+ float cosine=parallel*inversesqrt(parallel*parallel+(1.-parallel*parallel)/${beamWidth*beamWidth});
  float direct=0.;
  if(deep>0.&&cosine>.78){
   vec4 clip=projectTorch(p);

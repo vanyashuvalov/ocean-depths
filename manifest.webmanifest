@@ -1,0 +1,12 @@
+{
+  "name": "Тихий океан · Залив Монтерей",
+  "short_name": "Океан",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#00192a",
+  "icons": [
+    { "src": "ocean-icon.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

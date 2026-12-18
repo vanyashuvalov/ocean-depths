@@ -12,22 +12,27 @@ function convert(value,k){
  return a[1-k]+(b[1-k]-a[1-k])*(value-a[k])/(b[k]-a[k])
 }
 const Y=m=>H*(.12+convert(m,0)-travel)
+// On iOS the large canvas extends below the visible scroll viewport.
+const scrollRange=()=>max(1,document.documentElement.scrollHeight-(document.documentElement.clientHeight||innerHeight))
 let restoredScroll=-1
 function resize(){
  // Rotation changes the length of the scrollable document. Preserve the
  // camera's route fraction rather than the old pixel offset.
- const resized=W&&W!==innerWidth
- W=innerWidth;H=innerHeight
+ const width=canvas.clientWidth||innerWidth,height=canvas.clientHeight||innerHeight
+ const resized=W&&W!==width
+ const scale=min(devicePixelRatio,2)
+ if(W===width&&H===height&&canvas.width===Math.round(width*scale)&&canvas.height===Math.round(height*scale))return
+ W=width;H=height
  if(resized){
-  scrollTo(0,travel/10.47*(document.documentElement.scrollHeight-H))
+  scrollTo(0,travel/10.47*scrollRange())
   restoredScroll=scrollY
   touchLight=null
  }
- const scale=min(devicePixelRatio,2)
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
  ppm=pxPerMetre(W,H);previous=-1
 }
 resize();addEventListener('resize',resize)
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(canvas)
 const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
 function ui(){
  const stride=d<12?1:d<42?2:5
@@ -202,7 +207,7 @@ function aimLight(dt){
  const point=mouse||touchLight
  const follow=reducedMotion.matches?1:1-exp(-dt*28)
  spot[0]+=((point?point[0]/W:.5)-spot[0])*follow
- spot[1]+=((point?point[1]/H:.5)-spot[1])*follow
+ spot[1]+=((point?point[1]/H:min(innerHeight,H)*.5/H)-spot[1])*follow
  spot[2]=W/min(W,H);spot[3]=H/min(W,H)
  // Undo the camera shear so the physical emitter projects onto the pointer.
  // Use the same world scale as the mesh shaders, including on narrow screens.
@@ -387,7 +392,7 @@ function dive(target,dt,instant){
 }
 function frame(ms){
  const t=ms/1000,dt=min(.075,t-lastFrame);lastFrame=t;clock+=dt
- const target=clamp(scrollY/(document.documentElement.scrollHeight-H),0,1)*10.47
+ const target=clamp(scrollY/scrollRange(),0,1)*10.47
  dive(target,dt,previous<0||reducedMotion.matches)
  d=convert(travel+min(.38,travel*.55),1)
  if(previous!==d){ui();previous=d}

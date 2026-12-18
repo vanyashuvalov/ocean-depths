@@ -328,7 +328,7 @@ function oceanRenderer(canvas){
    // The perspective cone grows with distance from the emitter.
    const [x,y,z]=frame.lamp
    batch=batch.filter(o=>{
-    const delta=z*range-o.z,edge=.88*delta+1.55*o.bound
+    const delta=z*range-o.z,edge=.88*beamWidth*delta+Math.hypot(1.1,.88*beamWidth)*o.bound
     return delta+o.bound>0&&Math.abs(o.y-y*range)<=edge&&Math.abs(o.x-x*range-pan*delta)<=edge
    })
   }
