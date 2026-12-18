@@ -1,6 +1,6 @@
 // Screen-aligned orthographic camera: x/y are CSS pixels, positive z is
 // towards the diver. The shared depth buffer resolves overlapping habitats.
-function gpuProgram(gl,vs,fs){
+function gpuProgram(gl,vs,fs,attributes=[]){
  const prog=gl.createProgram()
  for(const [type,code] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
   const shader=gl.createShader(type)
@@ -8,12 +8,14 @@ function gpuProgram(gl,vs,fs){
   if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
   gl.attachShader(prog,shader)
  }
+ attributes.forEach((name,i)=>gl.bindAttribLocation(prog,i,name))
  gl.linkProgram(prog)
  if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog))
  return prog
 }
 function solidRenderer(gl){
- const program=gpuProgram(gl,`
+ const attributes=['position','normal','albedo','channel']
+ const vertex=`
  precision highp float;
  attribute vec3 position,normal,albedo;
  attribute float channel;
@@ -55,7 +57,8 @@ function solidRenderer(gl){
   if(family==2.&&channel<1.5)fog=max(fog,.91*smoothstep(.12,.27,-p.z/range));
   p.x+=p.z*pan;
   gl_Position=key< -1.5?shadowPosition(world,key):vec4((p.xy/screen*2.-1.)*vec2(1.,-1.),-p.z/range,1.);
- }`,`
+ }`
+ const program=gpuProgram(gl,vertex,`
  precision highp float;
  uniform float time,key,family,depth,range,pan;
  uniform vec2 screen;
@@ -70,8 +73,6 @@ function solidRenderer(gl){
   p=fract(p*.1031);p+=dot(p,p.zyx+33.33);return fract((p.x+p.y)*p.z);
  }
  void main(){
-  if(key< -1.5){gl_FragColor=storeDepth();return;}
-  if(key>=0.){gl_FragColor=vec4(key,0.,0.,1.);return;}
   vec3 n=normalize(N);if(n.z<0.)n=-n;
   vec3 l=localDirection(world,depth);
   float diffuse=max(0.,dot(n,l));
@@ -122,9 +123,22 @@ function solidRenderer(gl){
    col=mix(col,vec3(.76,.94,.89)*(.87+.13*cone(uv)),ink);
   }
   gl_FragColor=vec4(col,1.);
- }`)
- const un={}
- for(const k of ['torch','emitter','contact','center','scale','rotation','screen','family','time','pan','range','depth','key'])un[k]=gl.getUniformLocation(program,k)
+ }`,attributes)
+ // Shared attribute locations let both programs use the same VAOs. The
+ // depth/ID linker can discard normal transforms, colour and fog entirely.
+ const auxiliary=gpuProgram(gl,vertex,`
+ precision highp float;
+ uniform float key;
+ void main(){
+  float z=gl_FragCoord.z*255.;
+  gl_FragColor=key>=0.?vec4(key,0.,0.,1.):vec4(floor(z)/255.,fract(z),0.,1.);
+ }`,attributes)
+ const uniforms=[program,auxiliary].map(shader=>{
+  const locations={}
+  for(const k of ['torch','emitter','contact','center','scale','rotation','screen','family','time','pan','range','depth','key'])locations[k]=gl.getUniformLocation(shader,k)
+  return locations
+ })
+ let un
  const attrs=['position','normal','albedo','channel'].map(k=>gl.getAttribLocation(program,k))
  // Rasterise the two inscriptions once. Texture unit zero belongs to shadows.
  const paint=document.createElement('canvas')
@@ -146,7 +160,26 @@ function solidRenderer(gl){
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
  for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,axis,gl.CLAMP_TO_EDGE)
  gl.activeTexture(gl.TEXTURE0)
- const library=new Map()
+ const library=new Map(),prepared=new Map()
+ // Start after the first scene has populated the library. Use the same
+ // versioned sources as the page, including when hosted in a subdirectory.
+ if(typeof Worker!=='undefined'&&location.protocol!=='file:')requestAnimationFrame(()=>requestAnimationFrame(prepareModels))
+ function prepareModels(){
+  const kinds=['anchovy','mackerel','stoneShelfL','stoneShelfR','octopus','coral','crab','mesoPlate',...Object.keys(catalog)]
+  const pending=[...new Set(kinds)].filter(k=>!library.has(k)&&!fishKinds.includes(k))
+  const sources=Array.from(document.scripts,s=>s.src)
+  const scripts=sources.filter(src=>/\/(atlas|slope|arms|pelagic|reef|diversity|swimmers|drift|bottom)\.js(\?|$)/.test(src))
+  try{
+   const worker=new Worker(sources.find(src=>/\/mesh\.js(\?|$)/.test(src)))
+   worker.onmessage=({data})=>{
+    if(!library.has(data.kind))prepared.set(data.kind,data)
+   }
+   worker.onerror=()=>worker.terminate()
+   worker.postMessage({scripts,kinds:pending})
+  }catch{
+   // Sandboxed previews may forbid workers. mesh() can still build on demand.
+  }
+ }
  const vao=gl.getExtension('OES_vertex_array_object')
  function bindGeometry(m){
   gl.bindBuffer(gl.ARRAY_BUFFER,m.points);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.faces)
@@ -155,7 +188,8 @@ function solidRenderer(gl){
  function mesh(kind){
   if(library.has(kind))return library.get(kind)
   if(vao)vao.bindVertexArrayOES(null)
-  const {vertices,indices}=modelData(kind)
+  const {vertices,indices}=prepared.get(kind)??modelData(kind)
+  prepared.delete(kind)
   const upload=(target,data)=>{
    const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b
   }
@@ -169,18 +203,22 @@ function solidRenderer(gl){
   library.set(kind,obj);return obj
  }
  return {
-  begin(w,h,t,depth,pan,range,objects,spot,lamp){
-   const contacts=new Float32Array(40)
-   let at=0
-   for(const {kind,x,y,z,size} of objects){
-    if(!['crab','redcrab','star','octopus','lace','coral'].includes(kind)||y<0||y>h)continue
-    const r=size*(kind.endsWith('crab')?.86:kind==='octopus'?.29:kind==='star'?.6:.36)
-    contacts.set([x/range,(y+.2*r)/range,z/range,r/range],at)
-    if((at+=4)===contacts.length)break
+  begin(w,h,t,depth,pan,range,objects,spot,lamp,aux){
+   un=uniforms[aux?1:0]
+   gl.useProgram(aux?auxiliary:program)
+   if(!aux){
+    const contacts=new Float32Array(40)
+    let at=0
+    for(const {kind,x,y,z,size} of objects){
+     if(!['crab','redcrab','star','octopus','lace','coral'].includes(kind)||y<0||y>h)continue
+     const r=size*(kind.endsWith('crab')?.86:kind==='octopus'?.29:kind==='star'?.6:.36)
+     contacts.set([x/range,(y+.2*r)/range,z/range,r/range],at)
+     if((at+=4)===contacts.length)break
+    }
+    gl.uniform4fv(un.contact,contacts);gl.uniform4fv(un.torch,spot);gl.uniform1f(un.depth,depth)
    }
-   gl.useProgram(program);gl.uniform4fv(un.contact,contacts);gl.uniform2f(un.screen,w,h)
-   gl.uniform4fv(un.torch,spot);gl.uniform4fv(un.emitter,lamp)
-   gl.uniform1f(un.time,t);gl.uniform1f(un.depth,depth);gl.uniform1f(un.pan,pan);gl.uniform1f(un.range,range)
+   gl.uniform2f(un.screen,w,h);gl.uniform4fv(un.emitter,lamp)
+   gl.uniform1f(un.time,t);gl.uniform1f(un.pan,pan);gl.uniform1f(un.range,range)
   },
   draw({kind,x,y,z,size,yaw=0,pitch=0,roll=0,seed=0},id){
    const m=mesh(kind)
@@ -257,17 +295,33 @@ function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
 }
 // Conservative world bounds include swimming, swaying and all rotations.
 // Camera culling must never remove an offscreen shadow caster from the light pass.
+const radii={nettle:4,egg:3,moon:2,comb:2,siphon:5,squid:3,grass:1.3,coral:1.2,lace:1.2,
+ urchin:.65,plumose:1.3,anchovy:.75,mackerel:.75,krill:1.1,market:1.5}
+function boundY(o){
+ // Kelp is anchored at the holdfast, with blades extending upward a full height.
+ return o.kind==='kelp'?o.y-.5*o.size[1]:o.y
+}
 function drawRadius(o){
  if(o.fish)return .72*o.size
  if(Array.isArray(o.size)){
   const r=Math.max(...o.size)
-  return r*(o.kind.startsWith('stoneShelf')?2:o.kind==='kelp'?1.6:1.1)
+  if(o.kind==='kelp')return .75*r
+  if(o.kind==='wall'||/^stone[0-3]$/.test(o.kind))return .8*r
+  return r*(o.kind.startsWith('stoneShelf')?2:1.1)
  }
- return o.size*({nettle:4,egg:3,moon:2,comb:2,siphon:5,squid:3,grass:2,coral:2,lace:2}[o.kind]||1.65)
+ return o.size*(radii[o.kind]||1.65)
 }
 function overlaps(o,pan,left,top,right,bottom){
- const r=o.bound,x=o.x+pan*o.z
- return o.y+r>=top&&o.y-r<=bottom&&x+r>=left&&x-r<=right
+ const r=o.bound,x=o.x+pan*o.z,y=boundY(o)
+ return y+r>=top&&y-r<=bottom&&x+r>=left&&x-r<=right
+}
+function castsSun(o,w,h,pan,range){
+ // Project the sun ray into screen space. Keep casters above or left of
+ // the viewport if their shadows can reach it, including a filter margin.
+ const x=o.x+pan*o.z,y=boundY(o),r=o.bound+10,slope=.21-.48*pan
+ // Match projectSun's vertical light-space axis and full map extent.
+ const up=.48*(y-.25*range)+o.z
+ return Math.abs(up)<=1.11*(range/1.89+r)&&y-r<=h&&x-r<=w&&x+slope*(h-y)+1.1*r>=0
 }
 function oceanRenderer(canvas){
  const gl=canvas.getContext('webgl',{antialias:true,alpha:false})
@@ -319,24 +373,32 @@ function oceanRenderer(canvas){
   if(shadowPass)gl.viewport(0,0,1024,1024)
   else gl.viewport(0,0,pick?w:canvas.width,pick?h:canvas.height)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-  if(!pick&&!shadowPass){gl.disable(gl.DEPTH_TEST);background(t,depth,frame.spot)}
   gl.enable(gl.DEPTH_TEST)
-  solid.begin(w,h,t,depth,pan,range,objects,frame.spot,frame.lamp)
-  let batch=shadowPass?objects:frame.visible
+  solid.begin(w,h,t,depth,pan,range,objects,frame.spot,frame.lamp,pick||shadowPass)
+  let batch=shadowPass===-2?objects.filter(o=>castsSun(o,w,h,pan,range)):frame.visible
   if(rect)batch=batch.filter(o=>overlaps(o,pan,...rect))
   if(shadowPass===-3){
-   // The perspective cone grows with distance from the emitter.
+   // Torch rays diverge from the pointer. Only casters between the
+   // emitter and the viewport can affect visible receivers.
+   const [u,v]=frame.spot
+   batch=objects.filter(o=>overlaps(o,pan,Math.min(0,u*w)-12,Math.min(0,v*h)-12,Math.max(w,u*w)+12,Math.max(h,v*h)+12))
    const [x,y,z]=frame.lamp
    batch=batch.filter(o=>{
     const delta=z*range-o.z,edge=.88*beamWidth*delta+Math.hypot(1.1,.88*beamWidth)*o.bound
-    return delta+o.bound>0&&Math.abs(o.y-y*range)<=edge&&Math.abs(o.x-x*range-pan*delta)<=edge
+    return delta+o.bound>0&&Math.abs(boundY(o)-y*range)<=edge&&Math.abs(o.x-x*range-pan*delta)<=edge
    })
   }
   for(const o of batch)if(!o.fish)solid.draw(o,key(o))
   solid.end()
   fish.begin(w,h,t,depth,frame.spot,frame.lamp)
   for(const o of batch)if(o.fish)fish.draw(o.x,o.y,o.size,o.beat,o.kind==='sardine',o.angle,1,o.yaw,o.kind,o.z,pan,range,key(o))
-  if(!pick&&!shadowPass)snow(t,travel,pan,canvas.width/w,frame.spot,depth)
+  if(!pick&&!shadowPass){
+   // Far-plane water only shades samples left uncovered by opaque geometry.
+   gl.depthFunc(gl.LEQUAL);gl.depthMask(false)
+   background(t,depth,frame.spot)
+   gl.depthMask(true);gl.depthFunc(gl.LESS)
+   snow(t,travel,pan,canvas.width/w,frame.spot,depth)
+  }
  }
  let hoverId=0,sampled=-1,outline=null
  const sample=new Uint8Array(59*59*4)
@@ -374,11 +436,17 @@ function oceanRenderer(canvas){
    outline(idTexture,hoverId,frame.w,frame.h)
    return frame.objects.filter(o=>o.pickId===hoverId)
   },
-  pick(x,y,instance=false,touch=false){
-   if(!current||x<0||y<0||x>=current.w||y>=current.h)return null
-   const r=touch?29:22,px=Math.floor(x),py=current.h-1-Math.floor(y)
+  deferPick(x,y){
+   // Retain the displayed frame for taps. Swipes discard this closure
+   // without a synchronous GPU readback on the first touch.
+   const frame=current,kinds=specimens,groups=schools
+   return ()=>this.pick(x,y,false,true,frame,kinds,groups)
+  },
+  pick(x,y,instance=false,touch=false,frame=current,kinds=specimens,groups=schools){
+   if(!frame||x<0||y<0||x>=frame.w||y>=frame.h)return null
+   const r=touch?29:22,px=Math.floor(x),py=frame.h-1-Math.floor(y)
    // A small ID buffer region suffices unless the outline needs the full silhouette.
-   mask(instance&&hoverId?null:[px-r,current.h-1-py-r,px+r+1,current.h-py+r])
+   mask(instance&&hoverId?null:[px-r,frame.h-1-py-r,px+r+1,frame.h-py+r],frame)
    gl.bindFramebuffer(gl.FRAMEBUFFER,target)
    const x0=Math.max(0,px-r),y0=Math.max(0,py-r)
    const w=Math.min(fw,px+r+1)-x0,h=Math.min(fh,py+r+1)-y0
@@ -386,15 +454,15 @@ function oceanRenderer(canvas){
    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
    // Direct hits precede group interiors, then the expanded silhouette.
    let id=sample[4*((py-y0)*w+px-x0)]
-   if(!id)for(const group of schools.values()){
-    if(insideSchool(group,x,y,current.pan)){id=group[0].pickId;break}
+   if(!id)for(const group of groups.values()){
+    if(insideSchool(group,x,y,frame.pan)){id=group[0].pickId;break}
    }
-   if(!id)id=nearbyId(sample,w,h,px-x0,py-y0,specimens,hoverId,touch)
-   return instance?id:specimens[id]
+   if(!id)id=nearbyId(sample,w,h,px-x0,py-y0,kinds,hoverId,touch)
+   return instance?id:kinds[id]
   }
  }
- function mask(rect=null){
-   const {w,h}=current
+ function mask(rect=null,frame=current){
+   const {w,h}=frame
    gl.bindFramebuffer(gl.FRAMEBUFFER,target)
    if(fw!==w||fh!==h){
     // RGBA4 cannot encode all visible individuals in one channel. Use a byte texture.
@@ -414,7 +482,7 @@ function oceanRenderer(canvas){
     gl.enable(gl.SCISSOR_TEST)
     gl.scissor(rect[0],h-rect[3],rect[2]-rect[0],rect[3]-rect[1])
    }
-   render(current,true,false,rect)
+   render(frame,true,false,rect)
    if(rect)gl.disable(gl.SCISSOR_TEST)
    gl.enable(gl.DITHER)
    gl.bindFramebuffer(gl.FRAMEBUFFER,null)

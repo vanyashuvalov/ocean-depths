@@ -9,7 +9,7 @@ function water(gl){
   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
   gl.attachShader(program,s)
  }
- shader(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(.5)+p*vec2(.5,-.5);gl_Position=vec4(p,0.,1.);}')
+ shader(gl.VERTEX_SHADER,'attribute vec2 p;varying vec2 uv;void main(){uv=vec2(.5)+p*vec2(.5,-.5);gl_Position=vec4(p,1.,1.);}')
  shader(gl.FRAGMENT_SHADER,`
  precision highp float;
  varying vec2 uv;

@@ -16,12 +16,15 @@ function meshBuilder(){
   }
   return colors.get(hex)
  }
- function grid(nu,nv,fn,color,part=0){
+ function grid(nu,nv,fn,color,part=0,ballPoles=false){
   const base=vertices.length/10,stride=nv+1
   if(base+(nu+1)*stride>65535)throw Error('Mesh exceeds WebGL 1 index limit')
   const pts=[]
   for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)pts.push(fn(i/nu,j/nv))
-  const close=(a,b)=>hypot(...sub(pts[a],pts[b]))<1e-7
+  const close=(a,b)=>{
+   const p=pts[a],q=pts[b]
+   return (p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2<1e-14
+  }
   for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
    const k=i*stride+j,l=base+k,u=i/nu,v=j/nv
    const wrapU=close(j,nu*stride+j),wrapV=close(k-j,k-j+nv)
@@ -35,12 +38,17 @@ function meshBuilder(){
     const m=k+(i?-stride:stride);dv=sub(pts[m+(j<nv?1:0)],pts[m-(j?1:0)])
    }
    const shade=typeof color==='function'?color(u,v):color
-   vertices.push(...pts[k],...unit(cross(du,dv)),...rgb(shade),typeof part==='function'?part(u,v):part)
-   if(i<nu&&j<nv)indices.push(l,l+stride,l+1,l+1,l+stride,l+stride+1)
+   const p=pts[k],n=unit(cross(du,dv)),c=rgb(shade)
+   vertices.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],typeof part==='function'?part(u,v):part)
+   if(i<nu&&j<nv){
+    // Ball poles collapse a row to a point. Omit only zero-area faces.
+    if(!ballPoles||j>0)indices.push(l,l+stride,l+1)
+    if(!ballPoles||j<nv-1)indices.push(l+1,l+stride,l+stride+1)
+   }
   }
  }
  function ball([x,y,z],[a,b,h],color,part,nu=12,nv=8){
-  grid(nu,nv,(u,v)=>[x+a*cos(u*2*PI)*sin(v*PI),y-b*cos(v*PI),z+h*sin(u*2*PI)*sin(v*PI)],color,part)
+  grid(nu,nv,(u,v)=>[x+a*cos(u*2*PI)*sin(v*PI),y-b*cos(v*PI),z+h*sin(u*2*PI)*sin(v*PI)],color,part,true)
  }
  function tube(steps,sides,path,radius,color,part){
   const spine=Array.from({length:steps+1},(_,i)=>path(i/steps))
@@ -93,4 +101,17 @@ function buildPlate(m,kind){
  m.ball([0,-.35,0],[.029,.029,.029],'#c8b98b',0)
  if(kind==='epiPlate')m.tube(2,8,u=>[0,-.35-u,0],.006,'#65858d',0)
  else m.ball([0,-.426,0],[.089,.057,.059],'#b8632c',0)
+}
+
+// Generate upcoming species off the animation thread. Transfer ownership
+// of typed arrays so each model needs only one copy before GPU upload.
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
+ self.onmessage=({data})=>{
+  importScripts(...data.scripts)
+  for(const kind of data.kinds){
+   const {vertices,indices}=modelData(kind)
+   self.postMessage({kind,vertices,indices},[vertices.buffer,indices.buffer])
+  }
+  self.close()
+ }
 }

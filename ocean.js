@@ -13,7 +13,7 @@ function convert(value,k){
 }
 const Y=m=>bleed+(bleed?viewHeight:H)*(.12+convert(m,0)-travel)
 // On iOS the large canvas extends below the visible scroll viewport.
-const scrollRange=()=>max(1,document.documentElement.scrollHeight-(document.documentElement.clientHeight||innerHeight))
+let routeLength=1
 const stage=$('main')
 let restoredScroll=-1,bleed=0,viewHeight=0,followByScript=false
 function alignStage(){
@@ -28,8 +28,10 @@ function resize(){
  // Keep pointer projection, ruler and labels in their respective coordinates.
  bleed=max(0,-(canvas.offsetTop||0))
  viewHeight=stage.clientHeight||innerHeight
+ // Route and viewport resizes invalidate this measurement, scrolling does not.
+ routeLength=max(1,document.documentElement.scrollHeight-(document.documentElement.clientHeight||innerHeight))
  if(bleed){
-  stage.style.setProperty('--distance',scrollRange()+'px')
+  stage.style.setProperty('--distance',routeLength+'px')
   followByScript=!CSS.supports('animation-timeline:scroll(root block)')
   alignStage()
  }else followByScript=false
@@ -39,7 +41,7 @@ function resize(){
  if(W===width&&H===height&&canvas.width===Math.round(width*scale)&&canvas.height===Math.round(height*scale))return
  W=width;H=height
  if(resized){
-  scrollTo(0,travel/10.47*scrollRange())
+  scrollTo(0,travel/10.47*routeLength)
   restoredScroll=scrollY
   touchLight=null
  }
@@ -54,15 +56,18 @@ if(typeof ResizeObserver!=='undefined'){
 const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
 function ui(){
  const stride=d<12?1:d<42?2:5
- $('output').textContent=Math.round(d)+' м'
+ const reading=Math.round(d)+' м'
+ if($('output').textContent!==reading)$('output').textContent=reading
  $('output').style.top=(Y(d)-bleed)+'px'
  ticks.forEach((el,i)=>{
   const m=(Math.floor(d/stride)+i-13)*stride
   const visible=m>=0&&m<=500&&abs(Y(m)-Y(d))>23
   el.style.visibility=visible?'visible':'hidden'
   if(!visible)return
-  el.style.top=(Y(m)-bleed)+'px';el.className=m%(stride*5)?'':'major'
-  el.textContent=el.className?m:''
+  el.style.top=(Y(m)-bleed)+'px'
+  const major=m%(stride*5)===0,text=major?String(m):''
+  if(major!==(el.className==='major'))el.className=major?'major':''
+  if(el.textContent!==text)el.textContent=text
  })
 }
 const card=$('article'),buttons={}
@@ -243,7 +248,7 @@ canvas.onpointerdown=e=>{
   touchLight=[x,y]
   startTouch(x,y)
  }
- pressed=renderer.pick(x,y,false,e.pointerType==='touch')
+ pressed=e.pointerType==='touch'?renderer.deferPick(x,y):renderer.pick(x,y)
  // Preserve the displayed target if a swaying leaf moves off the cursor
  // between the last painted frame and the press.
  if(!pressed&&highlight&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4)pressed=highlight
@@ -288,7 +293,7 @@ canvas.onpointercancel=()=>{endTouch();pressed=null;mouse=null;touchLight=null}
 canvas.oncontextmenu=e=>{if(gesture)e.preventDefault()}
 canvas.onpointerleave=()=>mouse=null
 canvas.onclick=e=>{
- const key=pressed;pressed=null
+ const key=typeof pressed==='function'?pressed():pressed;pressed=null
  if(key)show(key);else closeCard()
 }
 const sardines=school()
@@ -410,7 +415,7 @@ function dive(target,dt,instant){
 }
 function frame(ms){
  const t=ms/1000,dt=min(.075,t-lastFrame);lastFrame=t;clock+=dt
- const target=clamp(scrollY/scrollRange(),0,1)*10.47
+ const target=clamp(scrollY/routeLength,0,1)*10.47
  dive(target,dt,previous<0||reducedMotion.matches)
  d=convert(travel+min(.38,travel*.55),1)
  if(previous!==d){ui();previous=d}
