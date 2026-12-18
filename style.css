@@ -1,5 +1,8 @@
 *{box-sizing:border-box}
-html{scrollbar-width:none;background:#00192a;color:#f5ffff;font:15px/1.5 system-ui,sans-serif}
+/* Stop rubber-banding at both ends in Safari tabs and standalone mode.
+   Only the page behind the transparent browser controls is black. */
+html,body{background:#000;overscroll-behavior:none}
+html{scrollbar-width:none;color:#f5ffff;font:15px/1.5 system-ui,sans-serif}
 ::-webkit-scrollbar{display:none}
 body{margin:0}
 #route{height:1200vh;position:relative;overflow:clip}
@@ -21,9 +24,6 @@ main>canvas{position:absolute;top:0;left:0;width:100%;height:100%;min-height:100
 @keyframes follow-route{
  from{transform:translate3d(0,0,0)}
  to{transform:translate3d(0,var(--distance),0)}
-}
-@media(display-mode:standalone){
- html,body{overscroll-behavior:none}
 }
 aside{pointer-events:none}
 aside{position:absolute;inset:0 auto 0 0;width:120px;text-shadow:0 1px 6px #002036}
