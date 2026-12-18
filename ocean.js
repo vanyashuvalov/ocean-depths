@@ -12,8 +12,17 @@ function convert(value,k){
  return a[1-k]+(b[1-k]-a[1-k])*(value-a[k])/(b[k]-a[k])
 }
 const Y=m=>H*(.12+convert(m,0)-travel)
+let restoredScroll=-1
 function resize(){
+ // Rotation changes the length of the scrollable document. Preserve the
+ // camera's route fraction rather than the old pixel offset.
+ const resized=W&&W!==innerWidth
  W=innerWidth;H=innerHeight
+ if(resized){
+  scrollTo(0,travel/10.47*(document.documentElement.scrollHeight-H))
+  restoredScroll=scrollY
+  touchLight=null
+ }
  const scale=min(devicePixelRatio,2)
  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale)
  ppm=pxPerMetre(W,H);previous=-1
@@ -34,7 +43,39 @@ function ui(){
  })
 }
 const card=$('article'),buttons={}
-function closeCard(){card.hidden=true}
+const grip=$('#grip'),sheet=$('#sheet')
+let pull,closing
+function resetPull(){
+ pull=null
+ card.classList.remove('dragging')
+ card.style.removeProperty('--pull')
+}
+function closeCard(){
+ if(closing)return
+ if(!card.hidden&&grip.offsetHeight&&!reducedMotion.matches&&card.animate){
+  const from=getComputedStyle(card).transform
+  closing=card.animate([{transform:from},{transform:'translate(-50%,105%)'}],{duration:165,easing:'ease-in'})
+  closing.onfinish=()=>{closing=null;card.hidden=true;resetPull()}
+  return
+ }
+ card.hidden=true
+ resetPull()
+}
+grip.onpointerdown=e=>{
+ grip.setPointerCapture(e.pointerId)
+ pull={id:e.pointerId,y:e.clientY,start:e.timeStamp}
+ card.classList.add('dragging')
+}
+grip.onpointermove=e=>{
+ if(pull?.id===e.pointerId)card.style.setProperty('--pull',max(0,e.clientY-pull.y)+'px')
+}
+grip.onpointerup=e=>{
+ if(pull?.id!==e.pointerId)return
+ const dy=e.clientY-pull.y
+ if(dy>min(110,card.offsetHeight*.25)||(dy>32&&dy/(e.timeStamp-pull.start)>.55))closeCard()
+ else resetPull()
+}
+grip.onlostpointercapture=()=>{if(!closing)resetPull()}
 // The Pacific sardine is covered by its species article. The hydrocoral
 // has no dedicated English page, so link to the genus listing the species.
 function wikiTitle(kind,latin){
@@ -103,6 +144,7 @@ function displayPhoto(kind){
 }
 function show(kind){
  const [name,latin,size,metric,habitat,details]=catalog[kind]
+ closing?.cancel();closing=null
  card.hidden=false
  const [,credit,license]=photos[kind]
  const terms=license==='pd'?'Public Domain':license.toUpperCase().replace('CC-','CC ')
@@ -114,7 +156,7 @@ function show(kind){
  wiki.href='https://en.wikipedia.org/wiki/'+encodeURIComponent(wikiTitle(kind,latin))
  $('#length').textContent=metric+' · '+(size>=1?size.toLocaleString('ru')+' м':Number((size*100).toFixed(1)).toLocaleString('ru')+' см')
  $('strong').textContent=habitat;$('p').textContent=details
- card.scrollTop=0
+ card.scrollTop=sheet.scrollTop=0
 }
 for(const [key,[name]] of Object.entries(catalog)){
  const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(key)
@@ -122,7 +164,11 @@ for(const [key,[name]] of Object.entries(catalog)){
 }
 $('#close').onclick=closeCard
 addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()})
-addEventListener('scroll',closeCard)
+addEventListener('scroll',()=>{
+ // A resize correction is not a request to dismiss the open drawer.
+ if(!card.hidden&&abs(scrollY-restoredScroll)>1)closeCard()
+ restoredScroll=-1
+})
 function mark(kind,x,y,w,h){
  if(x+w<0||x-w>W||y+h<0||y-h>H)return
  targets.push({kind,x,y,w:max(10,w),h:max(10,h)})
@@ -147,14 +193,55 @@ function aimLight(dt){
 }
 canvas.onpointerdown=e=>{
  const {clientX:x,clientY:y}=e
- if(e.pointerType!=='mouse')touchLight=[x,y]
+ if(e.pointerType==='touch'){
+  mouse=null
+  if(!card.hidden){closeCard();pressed=null;return}
+  touchLight=[x,y]
+  startTouch(x,y)
+ }
  pressed=renderer.pick(x,y,false,e.pointerType==='touch')
  // Preserve the displayed target if a swaying leaf moves off the cursor
  // between the last painted frame and the press.
  if(!pressed&&highlight&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4)pressed=highlight
 }
-canvas.onpointermove=e=>{if(e.pointerType==='mouse'){mouse=[e.clientX,e.clientY];touchLight=null}else touchLight=[e.clientX,e.clientY]}
-canvas.onpointercancel=()=>{pressed=null;mouse=null;touchLight=null}
+canvas.onpointermove=e=>{
+ if(e.pointerType!=='touch'){mouse=[e.clientX,e.clientY];touchLight=null}
+}
+// Leave a normal vertical swipe to the browser. Only a deliberate hold
+// or a sideways drag takes ownership of the gesture until the finger lifts.
+let gesture,holdTimer,hintShown=false
+const hint=$('#hint')
+function startTouch(x,y){
+ clearTimeout(holdTimer)
+ gesture={x,y,aiming:false}
+ holdTimer=setTimeout(()=>{if(gesture)trackLight(x,y)},240)
+}
+function trackLight(x,y){
+ gesture.aiming=true
+ pressed=null
+ hint.hidden=true
+ hintShown=true
+ touchLight=[x,clamp(y-48,12,H-12)]
+}
+function endTouch(){
+ clearTimeout(holdTimer)
+ gesture=null
+}
+canvas.addEventListener('touchmove',e=>{
+ if(!gesture)return
+ if(e.touches.length!==1){endTouch();pressed=null;return}
+ const {clientX:x,clientY:y}=e.touches[0]
+ const dx=abs(x-gesture.x),dy=abs(y-gesture.y)
+ if(!gesture.aiming){
+  if(max(dx,dy)<7)return
+  if(dy>=dx){endTouch();pressed=null;touchLight=null;return}
+ }
+ if(e.cancelable)e.preventDefault()
+ trackLight(x,y)
+},{passive:false})
+canvas.addEventListener('touchend',endTouch)
+canvas.onpointercancel=()=>{endTouch();pressed=null;mouse=null;touchLight=null}
+canvas.oncontextmenu=e=>{if(gesture)e.preventDefault()}
 canvas.onpointerleave=()=>mouse=null
 canvas.onclick=e=>{
  const key=pressed;pressed=null
@@ -238,7 +325,7 @@ function habitat(o){
  mark(o.kind,o.x+o.z*pan,o.y-(rooted?height*.5:0),width,height*.5)
 }
 const caption=$('#caption')
-function label(group){
+function label(group,pointer){
  caption.hidden=!group
  if(!group)return
  const {kind}=group[0],name=catalog[kind][0]
@@ -256,7 +343,7 @@ function label(group){
  }
  const w=caption.offsetWidth,h=caption.offsetHeight
  const x=clamp((left+right-w)/2,12,W-w-12)
- const y=bottom-top>H*.45?mouse[1]-h-28:top>h+26?top-h-14:bottom+h+26<H?bottom+14:mouse[1]-h-32
+ const y=bottom-top>H*.45?pointer[1]-h-28:top>h+26?top-h-14:bottom+h+26<H?bottom+14:pointer[1]-h-32
  caption.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(clamp(y,12,H-h-12))+'px,0)'
 }
 const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')
@@ -298,11 +385,17 @@ function frame(ms){
    y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
  }
  aimLight(dt)
- const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer:mouse,spot,lamp})
+ if(!hintShown&&d>48&&typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches){
+  hintShown=true
+  hint.hidden=false
+  setTimeout(()=>{hint.hidden=true},4200)
+ }
+ const pointer=gesture?.aiming?touchLight:mouse
+ const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp})
  const kind=hovered?.[0].kind
  if(kind&&kind!==highlight&&abs(diveSpeed)<.45)loadPhoto(kind)
  highlight=kind
- label(hovered)
+ label(hovered,pointer)
  const visible=new Set(targets.map(o=>o.kind))
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
