@@ -19,7 +19,7 @@ function buildStone(m,kind){
  const palettes=[['#223147','#598184','#80a79a'],['#14293f','#436677','#729492'],
   ['#202c43','#465e70','#687f88'],['#202c47','#3d5967','#4d757d']]
  const colors=sand?['#3f5e66','#a7ac82','#ded6a6']:wall?['#071325','#173047','#284755']:palettes[variant]
- m.grid(wall?60:38,wall?38:23,(u,v)=>{
+ m.grid(wall?44:38,wall?30:23,(u,v)=>{
   const a=u*2*PI,b=v*PI
   const x=shape(sin(b)*cos(a)),y=shape(-cos(b)),z=shape(sin(b)*sin(a))
   const r=sand?1:1+.144*sin(4*x+variant*7+2*z)*cos(4*y+3*x)+.068*sin(9*y+5*z+variant)*cos(8*x+z)
@@ -39,6 +39,9 @@ function crabRidge(depth,w,h,size,stones){
  for(const {kind,x,y,size:[sx,sy,sz],yaw,roll} of stones){
   const {sin,cos}=Math
   buildStone({grid(n,m,point){
+   if(compactMesh(kind,size/catalog[depth===12?'redcrab':'crab'][2])){
+    ;[n,m]=compactGrid(n,m)
+   }
    for(let i=0;i<=n;i++)for(let j=0;j<=m;j++){
     const [a,b,c]=point(i/n,j/m),dx=a*sx*cos(yaw)-c*sz*sin(yaw)
     const k=Math.round(x+dx*cos(roll)-b*sy*sin(roll))

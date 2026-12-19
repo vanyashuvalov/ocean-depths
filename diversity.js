@@ -2,7 +2,9 @@
 const families={
  4:['anchovy','mackerel','salmon','leopard','tuna','mola','barracuda'],
  5:['moon','egg','market','krill','seal','lion'],
- 6:['crab','redcrab','abalone','cucumber','sunflower','plumose','prawn']
+ 6:['crab','redcrab','abalone','cucumber','sunflower','plumose','prawn'],
+ 8:['dolphin','thresher','bluefish','lantern','viper'],
+ 9:['sheephead','wolfeel','nudibranch','crown','purple']
 }
 const familyOf=Object.fromEntries(Object.entries(families).flatMap(([id,list])=>list.map(k=>[k,Number(id)])))
 const canada='https://www.dfo-mpo.gc.ca/species-especes/profiles-profils/'
@@ -37,7 +39,6 @@ function encounters(t){
   if(y<-size*2.6||y>H+size)return
   const z=ppm*(.11+(offset??.062*sin(seed+timePhase)))
   objects.push({kind,x,y,z,yaw,roll,seed,size,schoolId})
-  mark(kind,x+pan*z,y,size*(.12+.38*abs(cos(yaw))),size*(kind==='mola'?.64:.16))
  }
  const timePhase=t*.42
  for(const [kind,m,count,spacing,speed] of [

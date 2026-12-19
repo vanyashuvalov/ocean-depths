@@ -13,7 +13,7 @@ function water(gl){
  shader(gl.FRAGMENT_SHADER,`
  precision highp float;
  varying vec2 uv;
- uniform float t,d;
+ uniform float t,d,offset;
  float hash(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
   q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);
@@ -28,7 +28,7 @@ function water(gl){
  void main(){
   float y=uv.y,x=uv.x-.36;
   float h=y;
-  float a=(x-.17*y)/(y+.32);
+  float a=(x+offset*.23-.17*y)/(y+.32);
   float r=n(vec2(a*8.,t*.09))*.55+n(vec2(a*34.,t*.12))*.31+n(vec2(a*110.,t*.11))*.14;
   float light=exp(-1.52*h-4.6*(x-.19*y)*(x-.19*y));
   float focus=exp(-11.*x*x-3.5*y-.08*d);
@@ -53,7 +53,7 @@ function water(gl){
   }
   float surf=y+d*.043;
   if(surf<.28){
-   vec2 p=vec2(x*7.,2.)/(.32-surf);
+   vec2 p=vec2((x+offset*.21)*7.,2.)/(.32-surf);
    float broad=n(p*.31+vec2(t*.11,t*.17));
    p+=vec2(broad*1.72,n(p*.37-t*.1)*1.4);
    float v=broad*.34+n(p+vec2(t*.24,0))*.32+n(p*2.7-t*.22)*.21+n(p*7.+t*.34)*.13;
@@ -63,7 +63,7 @@ function water(gl){
    col-=vec3(.025,.135,.14)*smoothstep(.32,.73,v)*(1.-smoothstep(.02,.22,surf));
   }
   // Overlapping layers of suspended material travel with the current.
-  vec2 flow=uv*torch.zw+vec2(.017*t,d*.017);
+  vec2 flow=uv*abs(torch.zw)+vec2(.017*t+offset*.35,d*.017);
   float density=.6*n(flow*3.4)+.28*n(flow*8.1-t*.024)+.12*n(flow*21.);
   float hazeLight=light*(.54+.75*haze);
   col=mix(col,vec3(.055,.45,.44)+vec3(.62,.57,.43)*hazeLight,
@@ -74,6 +74,9 @@ function water(gl){
   vec3 excess=max(col-.79,vec3(0.));
   col=col-excess+.21*(1.-exp(-excess/.21));
   col*=1.-.38*smoothstep(.25,.78,length((uv-.5)*vec2(1.13,.91)));
+  // Coastal particles scatter greener light than water beyond the shelf.
+  col*=mix(vec3(.82,1.06,.84),vec3(1.),smoothstep(-1.,0.,offset));
+  col*=mix(vec3(1.),vec3(.74,.91,1.12),smoothstep(0.,1.,offset));
   col*=daylight(d);
   // Backscatter remains visible even when the beam points into open water.
 
@@ -88,10 +91,11 @@ function water(gl){
  gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0)
  const time=gl.getUniformLocation(program,'t'),depth=gl.getUniformLocation(program,'d')
  const torch=gl.getUniformLocation(program,'torch')
- return (t,d,spot)=>{
+ const offset=gl.getUniformLocation(program,'offset')
+ return (t,d,spot,across)=>{
   gl.useProgram(program);gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
   gl.vertexAttribPointer(p,2,gl.FLOAT,false,0,0)
-  gl.uniform4fv(torch,spot)
+  gl.uniform1f(offset,across);gl.uniform4fv(torch,spot)
   gl.uniform1f(time,t);gl.uniform1f(depth,d);gl.drawArrays(gl.TRIANGLES,0,3)
  }
 }
@@ -123,7 +127,9 @@ vec3 daylight(float d){
  return pow(irradiance,.16)*exp(-vec3(.024,.005,0.)*d);
 }
 float night(float d){return smoothstep(32.,100.,d);}
+// The sign of the aspect ratio carries the torch switch across programs.
 float cone(vec2 uv){
+ if(torch.z<0.)return 0.;
  float r=length((uv-torch.xy)*torch.zw)/${beamWidth};
  return .59*exp(-26.*r*r)+.48*(1.-smoothstep(.17,.295,r))+.095*exp(-6.*r*r);
 }
@@ -133,7 +139,7 @@ float cone(vec2 uv){
 // cuts off the column earlier than a distant wall or open water does.
 const waterMist=`
 vec3 backscatter(vec2 uv,float meters,float t,float limit){
- if(meters<=32.||limit<=0.)return vec3(0.);
+ if(torch.z<0.||meters<=32.||limit<=0.)return vec3(0.);
  vec2 q=(uv-torch.xy)*torch.zw/${beamWidth};
  float r2=dot(q,q);
  float end=min(limit,3.5),sum=0.;
@@ -233,7 +239,7 @@ vec3 immersed(vec3 rgb,vec3 p,vec3 n,vec2 uv,float meters,float t,float gloss){
  float parallel=dot(lampDir,axis);
  float cosine=parallel*inversesqrt(parallel*parallel+(1.-parallel*parallel)/${beamWidth*beamWidth});
  float direct=0.;
- if(deep>0.&&cosine>.78){
+ if(torch.z>0.&&deep>0.&&cosine>.78){
   vec4 clip=projectTorch(p);
   float reach=emitter.z*inversesqrt(distance2);
   float attenuation=1.12*reach*reach/(1.+.12*reach*reach);

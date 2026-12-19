@@ -56,7 +56,15 @@ function silhouette(gl){
  }
  const rows=pass(row),stroke=pass(line),selected=gl.getUniformLocation(row,'selected')
  let width,height
- return (ids,id,w,h)=>{
+ return (ids,id,w,h,[left,top,right,bottom])=>{
+  // Keep each filter kernel inside the pixels produced by its predecessor.
+  // The ID and intermediate buffers use CSS pixels, the screen uses device pixels.
+  function clip(pad,sx=1,sy=1){
+   gl.scissor(Math.floor((left+pad)*sx),Math.floor((h-bottom+pad)*sy),
+    Math.ceil((right-left-2*pad)*sx),Math.ceil((bottom-top-2*pad)*sy))
+  }
+  gl.enable(gl.SCISSOR_TEST)
+  clip(6)
   gl.disable(gl.DEPTH_TEST)
   gl.bindFramebuffer(gl.FRAMEBUFFER,temp)
   if(w!==width||h!==height){
@@ -71,7 +79,9 @@ function silhouette(gl){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight)
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+  clip(12,gl.drawingBufferWidth/w,gl.drawingBufferHeight/h)
   stroke(horizontal,w,h)
+  gl.disable(gl.SCISSOR_TEST)
   gl.disable(gl.BLEND)
  }
 }

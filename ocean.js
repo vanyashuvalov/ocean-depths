@@ -107,7 +107,9 @@ grip.onlostpointercapture=()=>{if(!closing)resetPull()}
 // The Pacific sardine is covered by its species article. The hydrocoral
 // has no dedicated English page, so link to the genus listing the species.
 function wikiTitle(kind,latin){
- return ({siphon:'Marrus',lace:'Stylaster',sardine:'Sardinops',ray:'Bat_ray',nettle:'Chrysaora_fuscescens',
+ return ({dolphin:'Pacific_white-sided_dolphin',bluefish:'Blue_rockfish',thresher:'Common_thresher',
+  lantern:'Northern_lampfish',viper:'Pacific_viperfish',wolfeel:'Wolf_eel',sheephead:'California_sheephead',
+  crown:'Helmet_jellyfish',siphon:'Marrus',lace:'Stylaster',sardine:'Sardinops',ray:'Bat_ray',nettle:'Chrysaora_fuscescens',
   rockfish:'Yelloweye_rockfish',shark:'Blue_shark',sablefish:'Sablefish',comb:'Lampocteis',
   anchovy:'Californian_anchovy',mackerel:'Chub_mackerel',salmon:'Chinook_salmon',tuna:'Pacific_bluefin_tuna',
   leopard:'Leopard_shark',mola:'Ocean_sunfish',seal:'Harbor_seal',lion:'California_sea_lion',
@@ -171,6 +173,7 @@ function displayPhoto(kind){
  setTimeout(retry,9000)
 }
 function show(kind){
+ hint.hidden=true;routeNote=null
  const zone=zones[kind]
  closing?.cancel();closing=null
  card.hidden=false
@@ -185,7 +188,7 @@ function show(kind){
  facts.hidden=range.hidden=!zone
  card.scrollTop=sheet.scrollTop=0
  if(zone){
-  $('h2').textContent=zone.name
+  $('#name').textContent=zone.name
   range.textContent=zone.range
   facts.replaceChildren()
   const intro=document.createElement('p')
@@ -199,7 +202,7 @@ function show(kind){
   return
  }
  const [name,latin,size,metric,habitat,details]=catalog[kind]
- $('h2').textContent=name
+ $('#name').textContent=name
  wiki.textContent=latin
  wiki.href='https://en.wikipedia.org/wiki/'+encodeURIComponent(wikiTitle(kind,latin))
  $('#length').textContent=metric+' · '+(size>=1?size.toLocaleString('ru')+' м':Number((size*100).toFixed(1)).toLocaleString('ru')+' см')
@@ -227,11 +230,11 @@ let pressed,highlight,touchLight
 const spot=new Float32Array([.5,.5,1,1]),lamp=new Float32Array(4)
 function aimLight(dt){
  // Keep touch aiming independent of hover and native vertical scrolling.
- const point=mouse||touchLight
+ const point=guidedLight()||mouse||touchLight
  const follow=reducedMotion.matches?1:1-exp(-dt*28)
  spot[0]+=((point?point[0]/W:.5)-spot[0])*follow
  spot[1]+=((point?point[1]/H:(bleed+viewHeight*.5)/H)-spot[1])*follow
- spot[2]=W/min(W,H);spot[3]=H/min(W,H)
+ spot[2]=(lit||d<80?1:-1)*W/min(W,H);spot[3]=H/min(W,H)
  // Undo the camera shear so the physical emitter projects onto the pointer.
  // Use the same world scale as the mesh shaders, including on narrow screens.
  const range=max(W,H)*1.6
@@ -240,30 +243,37 @@ function aimLight(dt){
  lamp[1]=spot[1]*H/range
  lamp[3]=pan
 }
+let gesture,holdTimer,hintShown=false,pressPoint
+const hint=$('#hint')
 canvas.onpointerdown=e=>{
+ if(e.isPrimary===false||e.button>0)return
  const x=e.clientX,y=e.clientY+bleed
- if(e.pointerType==='touch'){
+ const touch=e.pointerType==='touch'
+ if(touch){
   mouse=null
   if(!card.hidden){closeCard();pressed=null;return}
   touchLight=[x,y]
-  startTouch(x,y)
+  gesture={x,y,aiming:false,time:e.timeStamp}
+  holdTimer=setTimeout(()=>{if(gesture&&!drag)trackLight(x,y)},240)
+ }else{
+  pressPoint={x,y,time:e.timeStamp}
+  canvas.setPointerCapture(e.pointerId)
  }
- pressed=e.pointerType==='touch'?renderer.deferPick(x,y):renderer.pick(x,y)
- // Preserve the displayed target if a swaying leaf moves off the cursor
- // between the last painted frame and the press.
- if(!pressed&&highlight&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4)pressed=highlight
+ // Use the pose at press time even when the animal darts away before release.
+ const pick=renderer.deferPick(x,y,touch)
+ const under=!touch&&mouse&&Math.hypot(x-mouse[0],y-mouse[1])<4?highlight:null
+ pressed=()=>pick()||under
 }
 canvas.onpointermove=e=>{
- if(e.pointerType!=='touch'){mouse=[e.clientX,e.clientY+bleed];touchLight=null}
+ if(e.pointerType==='touch')return
+ if(pressPoint&&!drag&&abs(e.clientX-pressPoint.x)>5)grab(pressPoint.x,pressPoint.time)
+ if(drag)pullSide(e.clientX,e.timeStamp)
+ else {mouse=[e.clientX,e.clientY+bleed];touchLight=null}
 }
-// Leave a normal vertical swipe to the browser. Only a deliberate hold
-// or a sideways drag takes ownership of the gesture until the finger lifts.
-let gesture,holdTimer,hintShown=false
-const hint=$('#hint')
-function startTouch(x,y){
- clearTimeout(holdTimer)
- gesture={x,y,aiming:false}
- holdTimer=setTimeout(()=>{if(gesture)trackLight(x,y)},240)
+canvas.onpointerup=e=>{
+ if(e.pointerType==='touch')return
+ releaseSide(e.timeStamp)
+ pressPoint=null
 }
 function trackLight(x,y){
  gesture.aiming=true
@@ -276,26 +286,48 @@ function endTouch(){
  clearTimeout(holdTimer)
  gesture=null
 }
+// Lock the first deliberate gesture. Vertical travel stays native on iOS;
+// a stationary hold owns the light even if the next movement is horizontal.
 canvas.addEventListener('touchmove',e=>{
  if(!gesture)return
- if(e.touches.length!==1){endTouch();pressed=null;return}
+ if(e.touches.length!==1){cancelGesture();return}
  const x=e.touches[0].clientX,y=e.touches[0].clientY+bleed
  const dx=abs(x-gesture.x),dy=abs(y-gesture.y)
- if(!gesture.aiming){
+ if(!gesture.aiming&&!drag){
   if(max(dx,dy)<7)return
-  if(dy>=dx){endTouch();pressed=null;touchLight=null;return}
+  if(dy>=dx||!e.cancelable){cancelGesture();return}
+  clearTimeout(holdTimer)
+  grab(gesture.x,gesture.time)
  }
  if(e.cancelable)e.preventDefault()
- trackLight(x,y)
+ if(drag)pullSide(x,e.timeStamp)
+ else trackLight(x,y)
 },{passive:false})
-canvas.addEventListener('touchend',endTouch)
-canvas.onpointercancel=()=>{endTouch();pressed=null;mouse=null;touchLight=null}
+canvas.addEventListener('touchend',e=>{releaseSide(e.timeStamp);endTouch()})
+function cancelGesture(){
+ endTouch();pressed=null;pressPoint=null;mouse=null;touchLight=null;drag=null
+}
+canvas.onpointercancel=cancelGesture
+canvas.addEventListener('touchcancel',cancelGesture)
 canvas.oncontextmenu=e=>{if(gesture)e.preventDefault()}
 canvas.onpointerleave=()=>mouse=null
-canvas.onclick=e=>{
- const key=typeof pressed==='function'?pressed():pressed;pressed=null
+canvas.onclick=()=>{
+ const key=pressed?.();pressed=null
  if(key)show(key);else closeCard()
 }
+canvas.addEventListener('wheel',e=>{
+ if(e.ctrlKey||(!e.shiftKey&&abs(e.deltaX)<=abs(e.deltaY)))return
+ e.preventDefault()
+ const dx=e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX
+ steer(destination+dx*(e.deltaMode===1?20:e.deltaMode===2?W:1)/(W*sectorWidth))
+},{passive:false})
+addEventListener('keydown',e=>{
+ if(e.altKey||e.metaKey||e.ctrlKey||chart.open)return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+  e.preventDefault()
+  if(!e.repeat)moveSide(e.key==='ArrowLeft'?-1:1)
+ }
+})
 const sardines=school()
 function hakeSchool(depth,time){
  if(abs(Y(depth)-H/2)>H)return
@@ -315,10 +347,8 @@ function hakeSchool(depth,time){
 function fish(kind,x,y,beat,angle,yaw,schoolId,offset){
  const size=catalog[kind][2]*ppm
  if(y<-size*.36||y>H+size*.36)return
- const half=size*(.1+.4*abs(cos(yaw)))
  const z=ppm*(.11+(offset??.1*sin(beat*.32)))
  objects.push({kind,x,y,z,size,fish:true,beat,angle,yaw,schoolId})
- mark(kind,x+pan*z,y,half,size*(.125+.33*abs(sin(angle))))
 }
 function creature(kind,x,y,seed=0){
  // The folded octopus occupies less space than its fully extended span.
@@ -327,8 +357,6 @@ function creature(kind,x,y,seed=0){
  const z=kind==='octopus'?-.29*ppm:.14*ppm
  objects.push({kind,x,y,z,size,seed,roll:kind==='ray'?-.5+.29*cos(.37*clock):0,
   yaw:(kind==='octopus'?.18:.27)*sin(clock*.61+seed)})
- mark(kind,x,y,size*(kind==='squid'?1:.52),size*({octopus:.26,ray:.32,squid:1.2}[kind]||.55))
- if(kind==='nettle')mark(kind,x,y+size*1.35,size*.44,size*1.35)
 }
 function inhabitants(dt){
  const t=clock,w=W/ppm
@@ -336,7 +364,9 @@ function inhabitants(dt){
   const x=W*(.514+.087*sin(.37*t)),y=Y(6.86)+.135*ppm*cos(t*.65)
   creature('ray',x,y)
   const base=Y(3.16)
-  const threats=mouse?[[ (mouse[0]-W/2)/ppm,(mouse[1]-base)/ppm,.34]]:[]
+  const pointer=gesture?.aiming?touchLight:mouse
+  const threats=pointer?[[(pointer[0]+across*sectorWidth*W-W/2)/ppm,(pointer[1]-base)/ppm,.43]]:[]
+  threats.push([(x-W/2)/ppm,(y-base)/ppm,.72])
   // Many small steps preserve separation as the frame rate changes.
   for(let left=dt;left>0;left-=1/90)sardines.swim(min(left,1/90),t,w*.74,threats)
   const centre=sardines.group.reduce((sum,f)=>sum+f.x,0)/sardines.group.length
@@ -365,14 +395,7 @@ function inhabitants(dt){
  for(let i=0;i<8;i++)creature('comb',W*(.18+.64*((i*.618+.45)%1))+.12*ppm*sin(t*.26+i),Y(400+i*12)+.08*ppm*cos(t*.5+i),i)
  creature('siphon',W*(.52+.065*sin(t*.28)),Y(500)+.045*ppm*sin(t*.64))
 }
-function habitat(o){
- objects.push(o)
- if(!catalog[o.kind])return
- const height=typeof o.size==='number'?o.size:o.size[1]
- const rooted=['kelp','grass','coral','lace'].includes(o.kind)||(familyOf[o.kind]===6&&o.kind!=='sunflower')
- const width=o.kind==='kelp'?o.size[0]*.13:height*.44
- mark(o.kind,o.x+o.z*pan,o.y-(rooted?height*.5:0),width,height*.5)
-}
+function habitat(o){objects.push(o)}
 const caption=$('#caption')
 function label(group,pointer){
  caption.hidden=!group
@@ -386,7 +409,7 @@ function label(group,pointer){
   const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
   const rooted=['kelp','grass','coral','lace','plumose'].includes(kind)
   const above=rooted?1:({epiPlate:.36,mesoPlate:.5,ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
-    squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
+    crown:1.12,purple:.43,squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
   left=min(left,x);right=max(right,x)
   top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted?0:size*above))
  }
@@ -419,34 +442,24 @@ function frame(ms){
  dive(target,dt,previous<0||reducedMotion.matches)
  d=convert(travel+min(.38,travel*.55),1)
  if(previous!==d){ui();previous=d}
- const aim=mouse?(mouse[0]/W-.5)*.117:0
+ steerFrame(dt,reducedMotion.matches)
+ const aim=(mouse?(mouse[0]/W-.5)*.117:0)-.049*across
  pan+=(aim+.022*sin(clock*.23)-pan)*(1-exp(-dt*3))
- objects=[];targets=[]
- coast(W,H,ppm,Y,habitat,clock)
- inhabitants(dt)
- encounters(clock)
- // Zone names mark the boundaries in the water column, not the benthic zones.
- const width=clamp(W*.174,158,248)
- for(const m of [0,200]){
-  const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):0)
-  if(y<-.5*width||y>H+.65*width)continue
-  objects.push({kind:m?'mesoPlate':'epiPlate',size:width,x:width*.52+min(96,W*.21),
-   y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
- }
+ const pointer=chart.open||drag||abs(destination-across)>.012||abs(diveSpeed)>.55?null:gesture?.aiming?touchLight:mouse
+ assemble(dt,pointer)
+ updateCompass()
  aimLight(dt)
  if(!hintShown&&d>48&&typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches){
   hintShown=true
-  hint.hidden=false
-  setTimeout(()=>{hint.hidden=true},4200)
+  if(!routeNote&&hint.hidden)notice('Удерживайте палец, чтобы направить фонарик',4200)
  }
- const pointer=gesture?.aiming?touchLight:mouse
- const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp})
+ const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp,across})
  const kind=hovered?.[0].kind
  if(kind&&kind!==highlight&&abs(diveSpeed)<.45)loadPhoto(kind)
  highlight=kind
  label(hovered,pointer)
  const visible=new Set(targets.map(o=>o.kind))
- for(const o of objects)if(zones[o.kind]&&o.y+o.size*.18>0&&o.y-o.size*.18<H)visible.add(o.kind)
+ for(const o of objects)if(zones[o.kind]&&o.x+o.size*.5>0&&o.x-o.size*.5<W&&o.y+o.size*.18>0&&o.y-o.size*.18<H)visible.add(o.kind)
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
   nextPhoto=t+.9
@@ -455,8 +468,6 @@ function frame(ms){
   if(candidate)loadPhoto(candidate.kind,true,'low')
  }
  for(const [kind,b] of Object.entries(buttons))if(b.hidden===visible.has(kind))b.hidden=!b.hidden
- canvas.style.cursor=hovered?'pointer':'default'
+ canvas.style.cursor=drag?'grabbing':hovered?'pointer':'grab'
  requestAnimationFrame(frame)
 }
-if(renderer)requestAnimationFrame(frame)
-else $('#unsupported').hidden=false

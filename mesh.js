@@ -1,6 +1,9 @@
 // Interleaved position, smooth normal, albedo and animation channel.
 // Surface callbacks are sampled only at load time, never during a frame.
-function meshBuilder(){
+function compactGrid(nu,nv){
+ return [nu>=10?Math.max(8,Math.round(nu*.54)):nu,nv>=8?Math.max(6,Math.round(nv*.57)):nv]
+}
+function meshBuilder(compact=false){
  const vertices=[],indices=[],colors=new Map()
  const {PI,sin,cos,hypot}=Math
  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]]
@@ -17,6 +20,12 @@ function meshBuilder(){
   return colors.get(hex)
  }
  function grid(nu,nv,fn,color,part=0,ballPoles=false){
+  // Dense repeaters can be only a few pixels wide. Retain each limb,
+  // scale and fin, sampling their curved surfaces at a coarser interval.
+  if(compact){
+   ;[nu,nv]=compactGrid(nu,nv)
+   if(ballPoles){nu=Math.min(nu,8);nv=Math.min(nv,6)}
+  }
   const base=vertices.length/10,stride=nv+1
   if(base+(nu+1)*stride>65535)throw Error('Mesh exceeds WebGL 1 index limit')
   const pts=[]
@@ -48,9 +57,14 @@ function meshBuilder(){
   }
  }
  function ball([x,y,z],[a,b,h],color,part,nu=12,nv=8){
+  if(compact&&nu<=8){nu=5;nv=3}
   grid(nu,nv,(u,v)=>[x+a*cos(u*2*PI)*sin(v*PI),y-b*cos(v*PI),z+h*sin(u*2*PI)*sin(v*PI)],color,part,true)
  }
  function tube(steps,sides,path,radius,color,part){
+  if(compact){
+   if(steps<10)steps=Math.max(1,Math.ceil(steps*.58))
+   sides=Math.max(4,Math.ceil(sides*.68))
+  }
   const spine=Array.from({length:steps+1},(_,i)=>path(i/steps))
   // Parallel transport keeps narrow stems and tentacles free of axial flips.
   let last
@@ -67,9 +81,18 @@ function meshBuilder(){
  }
  return {grid,ball,tube,finish:()=>({vertices:new Float32Array(vertices),indices:new Uint16Array(indices)})}
 }
-function modelData(kind){
- const m=meshBuilder()
+// Choose the mesh once per viewport scale, never from frame rate. Otherwise
+// details pop as the camera passes an animal or the device warms up.
+const repeatedMeshes=new Set(['lace','kelp','grass','anemone','urchin','star','coral','plumose',
+ 'anchovy','mackerel','krill','market','bluefish','lantern','stone0','stone1','stone2','stone3'])
+function compactMesh(kind,pixelsPerMetre){
+ return repeatedMeshes.has(kind)&&pixelsPerMetre<200
+}
+function modelData(kind,compact=false){
+ const m=meshBuilder(compact)
  if(kind.endsWith('Plate'))buildPlate(m,kind)
+ else if(familyOf[kind]===8)buildOffshore(m,kind)
+ else if(familyOf[kind]===9)buildTide(m,kind)
  else if(familyOf[kind]===4)buildSwimmers(m,kind)
  else if(familyOf[kind]===5)buildDrift(m,kind)
  else if(familyOf[kind]===6)buildBottom(m,kind)
@@ -109,8 +132,9 @@ if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=({data})=>{
   importScripts(...data.scripts)
   for(const kind of data.kinds){
-   const {vertices,indices}=modelData(kind)
-   self.postMessage({kind,vertices,indices},[vertices.buffer,indices.buffer])
+   const compact=compactMesh(kind,data.ppm)
+   const {vertices,indices}=modelData(kind,compact)
+   self.postMessage({kind,vertices,indices,compact},[vertices.buffer,indices.buffer])
   }
   self.close()
  }
