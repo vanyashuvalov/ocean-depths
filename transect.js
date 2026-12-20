@@ -1,7 +1,7 @@
 // One continuous transect. A sector is slightly wider than the viewport;
 // its neighbours share the same camera, metre scale and depth buffer.
 const sectorWidth=1.12
-let across=0,destination=0,drag=null,lit=true
+let across=0,destination=0,drag=null
 function steer(value){
  destination=clamp(value,-1,1)
  if(!card.hidden)closeCard()

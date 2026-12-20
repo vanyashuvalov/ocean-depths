@@ -1,7 +1,6 @@
 // Each shortcut goes to a real encounter in the continuous scene. Metres
 // use the same nonlinear depth conversion as the ruler, including its lead-in.
-const chart=$('#chart'),compass=$('#compass'),placeName=$('#place'),rail=$('.rail i')
-const west=$('#west'),east=$('#east'),torchButton=$('#lamp'),locationButton=$('#location')
+const chart=$('#chart'),depthButton=$('#depth')
 const regions=['Скалы','Каньон','Открытая вода']
 const routes=[
  ['Губан',8,'wrasse','Проследите, как губан опускает голову к морским ежам.'],
@@ -15,7 +14,7 @@ const routes=[
  ['Морской лев',78,'lion','Проследите за кальмарами, когда к ним приближается морской лев.'],
  ['Креветка',278,'shrimp','Найдите длинные усы креветки прямо над камнями.'],
  ['Криль',312,'krill','Рассмотрите рой. Длина каждого рачка здесь всего 2,2 см.'],
- ['Рыбы-фонари',359,'lantern','Выключите фонарик справа. Светлые точки на рыбах останутся видны.'],
+ ['Рыбы-фонари',359,'lantern','Отведите луч в сторону. На боках рыб останутся видны светящиеся точки.'],
  ['Медуза-шлем',496,'helmet','В свете фонарика можно разглядеть красный купол медузы.'],
  ['Сифонофора',500,'chain','Перед вами целая колония. Понаблюдайте, как согласованно она движется.'],
  ['Хаулиод',478,'viper','За большой пастью тянется ряд крошечных световых органов.']
@@ -38,7 +37,7 @@ const shapes={
  chain:'M8 11Q4 20 12 24Q2 22 8 11M14 8Q7 14 16 23Q25 14 14 8M22 6Q16 12 24 21Q33 12 22 6M31 4Q25 10 33 20Q41 10 31 4M40 6Q33 11 42 21Q50 12 40 6M49 8Q43 14 51 24Q60 15 49 8M56 16Q75 31 69 12Q76 35 53 18',
  viper:'M2 11L11 14 12 10Q18 5 28 11Q43 5 56 6Q41 7 35 13L62 17 71 12 69 24 62 19 36 19Q18 27 8 24L3 16 13 20Z M17 12a2 2 0 1 0 .1 0'
 }
-let currentArea=-1,lastRail=null,noteTimer,routeNote,tracking,guideTarget,guideUntil=0
+let noteTimer,routeNote,tracking,guideTarget,guideUntil=0
 const focusSpecies={wrasse:'sheephead',shoal:'sardine',eel:'wolfeel',anemone:'plumose',lion:'lion',
  shrimp:'prawn',helmet:'crown',chain:'siphon'}
 // A guided dive hands the beam back immediately on manual aim or departure.
@@ -66,22 +65,7 @@ function notice(text,duration){
  hint.textContent=text;hint.hidden=false
  noteTimer=setTimeout(()=>hint.hidden=true,duration)
 }
-function updateCompass(){
- const at=Math.round(across)+1
- if(currentArea!==at){
-  currentArea=at
-  placeName.textContent=regions[at]
-  locationButton.setAttribute('aria-label','Карта погружения · '+regions[at])
- }
- const pos=Math.round(across*20)
- if(pos!==lastRail){
-  rail.style.transform='translateX('+pos+'px)'
-  lastRail=pos
- }
- if(west.disabled!==(destination<=-1))west.disabled=destination<=-1
- if(east.disabled!==(destination>=1))east.disabled=destination>=1
- if(!lit&&d<80)setLamp(true)
- if(torchButton.hidden!==(d<80))torchButton.hidden=d<80
+function updateGuide(){
  if(routeNote&&abs(d-routeNote[1])<1&&abs(across-destination)<.04){
   tracking=routeNote
   guideUntil=clock+3.6
@@ -105,7 +89,6 @@ const stopsOnMap=routes.map((route,index)=>{
 function visit(area,route){
  chart.close()
  mouse=touchLight=tracking=null
- setLamp(true)
  steer(area)
  const depth=convert(route[1],0),progress=depth-min(.38,depth*.55/1.55)
  scrollTo({top:routeLength*progress/10.47,behavior:reducedMotion.matches?'instant':'smooth'})
@@ -157,7 +140,10 @@ function mapMode(list){
 }
 listTab.onclick=()=>mapMode(true)
 mapTab.onclick=()=>mapMode(false)
-locationButton.onclick=()=>{
+// The existing depth reading opens the atlas without covering the water.
+depthButton.onclick=()=>{
+ if(!card.hidden)closeCard()
+ const currentArea=Math.round(across)+1
  mouse=touchLight=null
  hint.hidden=true
  routeNote=null
@@ -172,14 +158,6 @@ chart.onclick=e=>{
  const r=chart.getBoundingClientRect()
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)chart.close()
 }
-west.onclick=()=>moveSide(-1)
-east.onclick=()=>moveSide(1)
-torchButton.onclick=()=>setLamp(!lit)
-function setLamp(value){
- lit=value
- torchButton.setAttribute('aria-pressed',String(lit))
- hint.hidden=true
-}
-// The first frame reads the map controls, so start only after both scripts loaded.
+// Start after the map and its guide are initialized.
 if(renderer)requestAnimationFrame(frame)
 else $('#unsupported').hidden=false

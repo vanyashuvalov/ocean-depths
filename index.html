@@ -9,24 +9,13 @@
 <link rel="manifest" href="manifest.webmanifest?v=black18">
 <link rel="apple-touch-icon" href="ocean-icon.png">
 <title>Тихий океан · Залив Монтерей, 0–500 м</title>
-<link rel="stylesheet" href="style.css?v=life21">
+<link rel="stylesheet" href="style.css?v=clean22">
 </head><body>
 <div id="route"><main>
 <canvas id="life" aria-label="Залив Монтерей. Прокручивайте для погружения. Потяните вбок или нажмите стрелки для перемещения. Нажмите на обитателя или табличку, чтобы узнать о нём."></canvas>
 <div id="unsupported" hidden>Для трёхмерной сцены нужен браузер с поддержкой WebGL.</div>
 <span id="caption" hidden aria-hidden="true"></span>
-<span id="hint" hidden>Удерживайте палец, чтобы направить фонарик</span>
-<div id="compass" role="group" aria-label="Перемещение по заливу">
-<button id="west" aria-label="Плыть влево"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-<button id="location" aria-haspopup="dialog" title="Карта погружения">
-<svg viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zm7-3v17m6 3V5"/></svg>
-<span id="place">Каньон</span><span class="rail"><i></i></span>
-</button>
-<button id="east" aria-label="Плыть вправо"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-<button id="lamp" hidden aria-label="Фонарик" aria-pressed="true" title="Фонарик">
-<svg viewBox="0 0 24 24"><path d="M8 9h8v2l-2 3v8h-4v-8l-2-3zM8 11h8M12 2v3M5 4l2 2m12-2-2 2"/></svg>
-</button>
-</div>
+<span id="hint" hidden></span>
 <dialog id="chart" aria-label="Карта погружения">
 <header><button id="mapTab" aria-pressed="true" aria-controls="sites">Карта</button>
 <button id="listTab" aria-pressed="false" aria-controls="directory">Все виды <span id="total"></span></button><button id="leaveMap" aria-label="Закрыть карту">×</button></header>
@@ -38,7 +27,7 @@
 <div id="sites"></div>
 <p id="help">Выберите встречу или перетаскивайте воду вбок</p>
 </dialog>
-<aside><div id="ticks"></div><output>0 м</output></aside>
+<aside><div id="ticks"></div><button id="depth" aria-haspopup="dialog" aria-controls="chart" title="Карта погружения">0 м</button></aside>
 <nav aria-label="Зоны и обитатели в поле зрения"></nav>
 <article hidden aria-labelledby="name">
 <div id="grip" aria-hidden="true"></div>
@@ -49,7 +38,7 @@
 <div id="species"><div id="length"></div><strong></strong><p></p></div><div id="facts" hidden></div></div>
 </article></main></div>
 <script src="water.js?v=life21"></script><script src="fish.js?v=life21"></script><script src="shoal.js?v=life21"></script>
-<script src="atlas.js?v=life21"></script><script src="slope.js?v=life21"></script><script src="arms.js?v=life21"></script><script src="pelagic.js?v=life21"></script><script src="reef.js?v=life21"></script><script src="diversity.js?v=life21"></script><script src="swimmers.js?v=life21"></script><script src="drift.js?v=life21"></script><script src="bottom.js?v=life21"></script><script src="coastguide.js?v=life21"></script><script src="offshore.js?v=life21"></script><script src="tide.js?v=life21"></script><script src="transect.js?v=life21"></script><script src="mesh.js?v=life21"></script><script src="outline.js?v=life21"></script><script src="scene.js?v=life21"></script><script src="photos.js?v=life21"></script>
+<script src="atlas.js?v=life21"></script><script src="slope.js?v=life21"></script><script src="arms.js?v=life21"></script><script src="pelagic.js?v=life21"></script><script src="reef.js?v=life21"></script><script src="diversity.js?v=life21"></script><script src="swimmers.js?v=life21"></script><script src="drift.js?v=life21"></script><script src="bottom.js?v=life21"></script><script src="coastguide.js?v=life21"></script><script src="offshore.js?v=life21"></script><script src="tide.js?v=life21"></script><script src="transect.js?v=clean22"></script><script src="mesh.js?v=life21"></script><script src="outline.js?v=life21"></script><script src="scene.js?v=life21"></script><script src="photos.js?v=life21"></script>
 <script src="shoals.js?v=life21"></script>
 <script src="shelf.js?v=life21"></script>
 <script src="pelagia.js?v=life21"></script>
@@ -58,6 +47,6 @@
 <script src="pelagia-data.js?v=life21"></script>
 <script src="expansion.js?v=life21"></script>
 <script src="behavior.js?v=life21"></script>
-<script src="ocean.js?v=life21"></script>
-<script src="chart.js?v=life21"></script>
+<script src="ocean.js?v=clean22"></script>
+<script src="chart.js?v=clean22"></script>
 </body></html>

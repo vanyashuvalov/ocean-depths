@@ -57,8 +57,8 @@ const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createEl
 function ui(){
  const stride=d<12?1:d<42?2:5
  const reading=Math.round(d)+' м'
- if($('output').textContent!==reading)$('output').textContent=reading
- $('output').style.top=(Y(d)-bleed)+'px'
+ if(depthButton.textContent!==reading)depthButton.textContent=reading
+ depthButton.style.top=(Y(d)-bleed)+'px'
  ticks.forEach((el,i)=>{
   const m=(Math.floor(d/stride)+i-13)*stride
   const visible=m>=0&&m<=500&&abs(Y(m)-Y(d))>23
@@ -237,7 +237,7 @@ function aimLight(dt){
  const follow=reducedMotion.matches?1:1-exp(-dt*28)
  spot[0]+=((point?point[0]/W:.5)-spot[0])*follow
  spot[1]+=((point?point[1]/H:(bleed+viewHeight*.5)/H)-spot[1])*follow
- spot[2]=(lit||d<80?1:-1)*W/min(W,H);spot[3]=H/min(W,H)
+ spot[2]=W/min(W,H);spot[3]=H/min(W,H)
  // Undo the camera shear so the physical emitter projects onto the pointer.
  // Use the same world scale as the mesh shaders, including on narrow screens.
  const range=max(W,H)*1.6
@@ -246,7 +246,7 @@ function aimLight(dt){
  lamp[1]=spot[1]*H/range
  lamp[3]=pan
 }
-let gesture,holdTimer,hintShown=false,pressPoint
+let gesture,holdTimer,pressPoint
 const hint=$('#hint')
 canvas.onpointerdown=e=>{
  if(e.isPrimary===false||e.button>0)return
@@ -282,7 +282,6 @@ function trackLight(x,y){
  gesture.aiming=true
  pressed=null
  hint.hidden=true
- hintShown=true
  touchLight=[x,clamp(y-48,bleed+12,bleed+viewHeight-12)]
 }
 function endTouch(){
@@ -459,12 +458,8 @@ function frame(ms){
  pan+=(aim+.022*sin(clock*.23)-pan)*(1-exp(-dt*3))
  const pointer=chart.open||drag||abs(destination-across)>.012||abs(diveSpeed)>.55?null:gesture?.aiming?touchLight:mouse
  assemble(dt,pointer)
- updateCompass()
+ updateGuide()
  aimLight(dt)
- if(!hintShown&&d>48&&typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches){
-  hintShown=true
-  if(!routeNote&&hint.hidden)notice('Удерживайте палец, чтобы направить фонарик',4200)
- }
  const focus=clock<guideUntil&&card.hidden&&!chart.open?guideTarget:null
  const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp,across,focus})
  const kind=hovered?.[0].kind
