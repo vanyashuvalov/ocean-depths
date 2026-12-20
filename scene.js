@@ -37,6 +37,9 @@ function solidRenderer(gl){
  ${bottomMotion}
  ${offshoreMotion}
  ${tideMotion}
+ ${shoalsMotion}
+ ${shelfMotion}
+ ${pelagiaMotion}
  uniform float reaction;
  mat2 camTurn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  void main(){
@@ -50,22 +53,11 @@ function solidRenderer(gl){
   else if(family==6.)moveBottom(p,n,col,channel,time,phase);
   else if(family==8.)moveOffshore(p,n,col,channel,time,phase);
   else if(family==9.)moveTide(p,n,col,channel,time,phase);
-  // Model-space response must also run in shadow and picking passes.
-  if(reaction!=0.){
-   if(family==2.&&channel<2.5)p.x+=.14*reaction*p.y*p.y;
-   if(family==2.&&channel==4.5)p*=1.-.48*reaction;
-   if(family==6.&&channel==5.){
-    p.xz*=1.-.57*reaction*smoothstep(.38,.75,-p.y);
-    p.y*=1.-.42*reaction;
-   }else if(family==6.){
-    p.y*=1.-.23*reaction;
-    p.z-=.05*reaction;
-   }
-   if(family==0.){
-    col=mix(col,vec3(.27,.35,.37)+col*.28,.89*reaction);
-    p.y*=1.-.33*reaction;
-   }
-  }
+  else if(family==10.)moveShoals(p,n,col,channel,time,phase);
+  else if(family==11.)moveShelf(p,n,col,channel,time,phase);
+  else if(family==12.)movePelagia(p,n,col,channel,time,phase);
+  // Chromatophores change the skin tone without deforming the animal.
+  if(family==0.&&channel>.5)col=mix(col,vec3(.19,.28,.31)+col*.32,reaction);
   p*=scale;n/=scale;
   mat2 yaw=camTurn(rotation.x),pitch=camTurn(rotation.y),roll=camTurn(rotation.z);
   p.xz=yaw*p.xz;n.xz=yaw*n.xz;
@@ -81,7 +73,7 @@ function solidRenderer(gl){
  }`
  const program=gpuProgram(gl,vertex,`
  precision highp float;
- uniform float time,key,family,depth,range,pan;
+ uniform float time,key,family,depth,range,pan,reaction;
  uniform vec2 screen;
  ${immersionLight}
  uniform vec4 contact[10];
@@ -130,7 +122,7 @@ function solidRenderer(gl){
   }
   // Transmitted light is strongest at thin tissue and leaf edges.
   if(family==2.&&material<2.5)col+=C*vec3(.38,.33,.1)*sun*max(0.,-dot(n,l));
-  if((family==9.&&material>29.5)||(family==5.&&material<9.)||(family==1.&&material<5.))
+  if((family==12.&&material>=10.)||(family==9.&&material>29.5)||(family==5.&&material<9.)||(family==1.&&material<5.))
    col+=vec3(.1,.21,.27)*edge*(.55+sun);
   vec2 uv=(world.xy+vec2(world.z*pan,0.))*range/screen;
   col=immersed(col,world,n,uv,depth,time,rock>.5?.06:family==4.?.93:.53);
@@ -139,6 +131,10 @@ function solidRenderer(gl){
   col+=sun*vec3(.012,.067,.076)*smoothstep(.035,.31,-world.z);
   // Photophores have their own emission even in the absence of a torch.
   if(family==8.&&material>12.5)col+=vec3(.23,.86,.94)*(.75+.2*sin(2.*time+17.*V.x));
+  if(family==12.&&material==20.&&reaction>0.){
+   float arc=cos(atan(V.z,V.x)+reaction*19.);
+   col+=vec3(.16,.85,1.)*sqrt(reaction)*smoothstep(.29,1.,arc);
+  }
   if(family==9.&&material==30.){
    float pulse=pow(max(0.,cos(time*1.61-V.x*2.)),9.);
    col+=vec3(.16,.81,.78)*pulse*exp(-84.*abs(V.y-.28));
@@ -165,7 +161,7 @@ function solidRenderer(gl){
   for(const k of ['reaction','torch','emitter','contact','center','scale','rotation','screen','family','time','pan','range','depth','key'])locations[k]=gl.getUniformLocation(shader,k)
   return locations
  })
- let un
+ let un,sceneTime,lastStroke
  const attrs=['position','normal','albedo','channel'].map(k=>gl.getAttribLocation(program,k))
  // Rasterise the two inscriptions once. Texture unit zero belongs to shadows.
  const paint=document.createElement('canvas')
@@ -195,14 +191,14 @@ function solidRenderer(gl){
   const kinds=['anchovy','mackerel','stoneShelfL','stoneShelfR','octopus','coral','crab','mesoPlate',...Object.keys(catalog)]
   const pending=[...new Set(kinds)].filter(k=>!library.has(k)&&!fishKinds.includes(k))
   const sources=Array.from(document.scripts,s=>s.src)
-  const scripts=sources.filter(src=>/\/(atlas|slope|arms|pelagic|reef|diversity|swimmers|drift|bottom|offshore|tide)\.js(\?|$)/.test(src))
+  const scripts=sources.filter(src=>/\/(atlas|slope|arms|pelagic|reef|diversity|swimmers|drift|bottom|offshore|tide|shoals|shelf|pelagia)\.js(\?|$)/.test(src))
   try{
    const worker=new Worker(sources.find(src=>/\/mesh\.js(\?|$)/.test(src)))
    worker.onmessage=({data})=>{
     if(!library.has(data.kind))prepared.set(data.kind,data)
    }
    worker.onerror=()=>worker.terminate()
-   worker.postMessage({scripts,kinds:pending,ppm})
+   worker.postMessage({scripts,kinds:pending,ppm,families:familyOf})
   }catch{
    // Sandboxed previews may forbid workers. mesh() can still build on demand.
   }
@@ -237,6 +233,7 @@ function solidRenderer(gl){
  }
  return {
   begin(w,h,t,depth,pan,range,objects,spot,lamp,aux){
+   sceneTime=t;lastStroke=0
    un=uniforms[aux?1:0]
    gl.useProgram(aux?auxiliary:program)
    if(!aux){
@@ -253,12 +250,14 @@ function solidRenderer(gl){
    gl.uniform2f(un.screen,w,h);gl.uniform4fv(un.emitter,lamp)
    gl.uniform1f(un.time,t);gl.uniform1f(un.pan,pan);gl.uniform1f(un.range,range)
   },
-  draw({kind,x,y,z,size,yaw=0,pitch=0,roll=0,seed=0,reaction=0},id){
+  draw({kind,x,y,z,size,yaw=0,pitch=0,roll=0,seed=0,reaction=0,stroke=0},id){
    const m=mesh(kind)
    if(vao)vao.bindVertexArrayOES(m.layout)
    else bindGeometry(m)
    gl.uniform3f(un.center,x,y,z);gl.uniform3fv(un.scale,typeof size==='number'?[size,size,size]:size)
    gl.uniform4f(un.rotation,yaw,pitch,roll,seed)
+   if(stroke||lastStroke)gl.uniform1f(un.time,sceneTime+stroke)
+   lastStroke=stroke
    gl.uniform1f(un.reaction,reaction);gl.uniform1f(un.key,id);gl.uniform1f(un.family,m.family)
    gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)
   },
@@ -341,7 +340,7 @@ function plankton(gl){
  }
 }
 // A point inside the school has fish on every side. This also covers
-// the open space left when sardines move away from the pointer.
+// the water between neighbours as they turn.
 function insideSchool(group,x,y,pan){
  const angles=group.map(o=>Math.atan2(o.y-y,o.x+o.z*pan-x)).sort((a,b)=>a-b)
  if(angles.length<3||angles.at(-1)-angles[0]<Math.PI)return false
@@ -349,7 +348,7 @@ function insideSchool(group,x,y,pan){
 }
 // Sample only visible surfaces around the pointer. The nearest silhouette
 // wins across gaps, with extra reach for thin fronds and branching colonies.
-const fineShapes=new Set(['kelp','grass','lace','coral','plumose','siphon','nettle','egg','krill','lantern','nudibranch','purple'])
+const fineShapes=new Set(['whip','seapen','basket','gooseberry','girdle','squat','dollar','kelp','grass','lace','coral','plumose','siphon','nettle','egg','krill','lantern','nudibranch','purple'])
 function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
  let best=Infinity,id=0
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -365,7 +364,9 @@ function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
 }
 // Conservative world bounds include swimming, swaying and all rotations.
 // Camera culling must never remove an offscreen shadow caster from the light pass.
-const radii={dolphin:.73,thresher:.73,sheephead:.75,wolfeel:.75,bluefish:.73,lantern:.73,viper:.73,crown:1.52,purple:2.8,nettle:4,egg:3,moon:2,comb:2,siphon:5,squid:3,grass:1.3,coral:1.2,lace:1.2,
+const radii={crab:1.35,redcrab:1.28,prawn:1.32,whip:1.35,seapen:1.3,glass:1.29,squat:1.12,solmissus:1.35,ray:1.07,
+ salmon:.74,tuna:.74,barracuda:.74,leopard:.74,seal:.76,lion:.76,octopus:.75,epiPlate:1.65,mesoPlate:1.65,
+ seaotter:.82,dalls:.77,elephant:.75,white:.75,sevengill:.75,dogfish:.75,horn:.8,bigskate:.82,angel:.8,electric:.78,atolla:5.5,gooseberry:5.5,silky:3,dolphin:.73,thresher:.73,sheephead:.75,wolfeel:.75,bluefish:.73,lantern:.73,viper:.73,crown:1.52,purple:2.8,nettle:4,egg:3,moon:2,comb:2,siphon:5,squid:3,grass:1.3,coral:1.2,lace:1.2,
  urchin:.65,plumose:1.3,anchovy:.75,mackerel:.75,krill:1.1,market:1.5}
 function boundY(o){
  // Kelp is anchored at the holdfast, with blades extending upward a full height.
@@ -379,10 +380,17 @@ function drawRadius(o){
   if(o.kind==='wall'||/^stone[0-3]$/.test(o.kind))return .8*r
   return r*(o.kind.startsWith('stoneShelf')?2:1.1)
  }
- return o.size*(radii[o.kind]||1.65)
+ return o.size*(radii[o.kind]||.96)
 }
 function overlaps(o,pan,left,top,right,bottom){
  const r=o.bound,x=o.x+pan*o.z,y=boundY(o)
+ // A long section of cliff is often wholly outside the view while its
+ // bounding sphere covers the screen. Project each axis of the rock box.
+ if(o.kind==='wall'){
+  const [w,h,z]=o.size,roll=o.roll||0,a=Math.abs(Math.cos(roll)),b=Math.abs(Math.sin(roll))
+  const rx=.65*(a*w+b*h+Math.abs(pan)*z)+4,ry=.65*(a*h+b*w)+4
+  return y+ry>=top&&y-ry<=bottom&&x+rx>=left&&x-rx<=right
+ }
  // A sphere overestimates the width of a tall kelp stipe on phones.
  const rx=o.kind==='kelp'?.32*Math.max(o.size[0],o.size[2])+Math.abs(o.roll||0)*o.size[1]+4:r
  return y+r>=top&&y-r<=bottom&&x+rx>=left&&x-rx<=right
@@ -494,7 +502,7 @@ function oceanRenderer(canvas){
    frame.visible.sort((a,b)=>b.z-a.z)
    // Refresh the silhouette every frame, but only synchronise with the
    // GPU on pointer movement or when an animal swims under a still mouse.
-   if(!frame.pointer){hoverId=0;sampled=-1}
+   if(!frame.pointer){hoverId=frame.focus?.pickId||0;sampled=-1}
    else if(sampled<0||hoverKind!==specimens[hoverId]||frame.t-sampled>=(frame.pointer!==lastPointer?.031:.070)){
     hoverId=this.pick(...frame.pointer,true)
     sampled=frame.t

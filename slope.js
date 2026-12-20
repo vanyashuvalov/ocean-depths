@@ -14,14 +14,20 @@ function buildStone(m,kind){
   return
  }
  const variant=Number(kind.slice(5))||0
- const sand=kind==='sand',wall=kind==='wall'
+ const bank=kind==='bank',sand=kind==='sand'||bank,wall=kind==='wall'
  const shape=x=>sign(x)*pow(abs(x),sand?.81:wall?.68:.82)
  const palettes=[['#223147','#598184','#80a79a'],['#14293f','#436677','#729492'],
   ['#202c43','#465e70','#687f88'],['#202c47','#3d5967','#4d757d']]
- const colors=sand?['#3f5e66','#a7ac82','#ded6a6']:wall?['#071325','#173047','#284755']:palettes[variant]
+ const colors=bank?['#254557','#557579','#b2ad81']:sand?['#3f5e66','#a7ac82','#ded6a6']:wall?['#071325','#173047','#284755']:palettes[variant]
  m.grid(wall?44:38,wall?30:23,(u,v)=>{
   const a=u*2*PI,b=v*PI
   const x=shape(sin(b)*cos(a)),y=shape(-cos(b)),z=shape(sin(b)*sin(a))
+  // Sand pockets flatten out in the middle, with an irregular edge
+  // buried in the surrounding rocks. Leave the holdfast plane unchanged.
+  if(bank){
+   const ripple=.07*cos(9*x+2*z)+.082*sin(5*x-4*z)
+   return [.5*x*(1+ripple),.5*y+ripple*(.12+x*x)+.1*x*x,.5*z]
+  }
   const r=sand?1:1+.144*sin(4*x+variant*7+2*z)*cos(4*y+3*x)+.068*sin(9*y+5*z+variant)*cos(8*x+z)
   return [.5*x*r,.5*(y*r+.08*x*sin(variant+1)),.5*z*r]
  },(u,v)=>colors[v<.23?2:v<.56?1:0],0)
@@ -146,6 +152,7 @@ function coast(W,H,ppm,Y,place,t=0){
    place({kind,x:x+offset*size,y:base+size*(.061*offset*offset-.041),z:front+(kind==='sunflower'?.31:.11)*size,
     size,seed:depth,yaw:.12*sin(depth)})
   }
+  onLedge(0,depth,t,w,X,u=>top(u)+h*.19,z+.24*w)
   if(depth===73){
    place({kind:'stone1',x:W*.29,y:y+.25*ppm,z:-.54*ppm,size:[1.88*ppm,.58*ppm,.81*ppm],roll:.055})
   }

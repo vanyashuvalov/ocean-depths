@@ -34,11 +34,11 @@ Object.assign(catalog,{
 // Distinct depth bands keep schools separate even where their ranges overlap.
 // A turning wave travels down each formation instead of flipping all fish at once.
 function encounters(t){
- function add(kind,x,y,yaw,roll,seed,schoolId,offset){
+ function add(kind,x,y,yaw,roll,seed,schoolId,offset,member,stroke=0){
   const size=ppm*catalog[kind][2]
   if(y<-size*2.6||y>H+size)return
   const z=ppm*(.11+(offset??.062*sin(seed+timePhase)))
-  objects.push({kind,x,y,z,yaw,roll,seed,size,schoolId})
+  objects.push({kind,x,y,z,yaw,roll,seed,size,schoolId,member,stroke})
  }
  const timePhase=t*.42
  for(const [kind,m,count,spacing,speed] of [
@@ -49,18 +49,18 @@ function encounters(t){
   if(kind==='krill'){
    // Keep tiny individuals at real scale and distribute them through a swarm.
    for(let i=0;i<count;i++){
-    const r=Math.sqrt((i+.5)/count),a=2.4*i+.14*sin(t*.53+i)
-    const x=W*(.54+.126*sin(t*speed))+ppm*(.64*r*cos(a)+.046*cos(t+i))
+    const time=advance(kind+m,i,t),r=Math.sqrt((i+.5)/count),a=2.4*i+.14*sin(time*.53+i)
+    const x=W*(.54+.126*sin(time*speed))+ppm*(.64*r*cos(a)+.046*cos(t+i))
     const y=Y(m)+ppm*(.176*r*sin(a)-.09*r*cos(a)+.054*sin(t*.9+i*.31))
-    add(kind,x,y,.45*sin(a+t),.24*cos(t+i),i,kind+m)
+    add(kind,x,y,.45*sin(a+t),.24*cos(t+i),i,kind+m,undefined,i,time-t)
    }
    continue
   }
   const step=spacing*ppm,cols=min(Math.ceil(count/2),max(2,Math.floor(W*.61/step)))
   for(let i=0;i<count;i++){
    const j=i%cols-(cols-1)/2,row=Math.floor(i/cols)-(Math.ceil(count/cols)-1)/2
-   const p=formation(t,speed,m,W/ppm*.196,spacing,j,row,i)
-   add(kind,W*.5+ppm*p.x,Y(m)+ppm*p.y,p.yaw,p.angle,i*2.3+.85*p.stroke,kind+m,p.z)
+   const time=advance(kind+m,i,t),p=formation(time,speed,m,W/ppm*.196,spacing,j,row,i)
+   add(kind,W*.5+ppm*p.x,Y(m)+ppm*p.y,p.yaw,p.angle,i*2.3+.85*p.stroke,kind+m,p.z,i,time-t)
   }
  }
  for(const [kind,m,pace] of [['leopard',15,.42],['seal',50,.37],['salmon',86,.54],['lion',99,.47],['mola',236,.21]]){

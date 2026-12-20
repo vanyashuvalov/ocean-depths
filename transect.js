@@ -75,6 +75,7 @@ function cliff(t){
    const x=.04+.19*i
    ledge(m<40?'urchin':m<100?'lace':i%2?'plumose':'coral',x,m<40?-.14:.025,i)
   }
+  onLedge(-1,m,t,end,u=>end*u,surface,.16*ppm)
   if(m===9){
    for(let i=0;i<11;i++){
     const x=W*(.02+.066*i+.026*sin(4*i))
@@ -123,6 +124,7 @@ function cliff(t){
 }
 function rockPool(y,t){
  const x=W*.46
+ onLedge(-1,14,t,W*.36,u=>W*.36*u,()=>y+.05*W,-.01*ppm)
  objects.push({kind:'stone0',x:x-.24*W,y:y+.114*W,z:-.37*ppm,size:[.84*W,.32*W,.72*ppm],roll:.15})
  objects.push({kind:'stone2',x:x-.08*W,y:y+.19*ppm,z:-.11*ppm,size:[.36*W,.35*ppm,.39*ppm],roll:.11})
  objects.push({kind:'stone1',x,y:y+.114*ppm,z:.012*ppm,size:[.82*ppm,.25*ppm,.43*ppm]})
@@ -131,17 +133,18 @@ function rockPool(y,t){
   animal('nudibranch',x+a*ppm,y+ppm*(.036*a+.36*a*a-.004),i>0?0:PI,.05+i*.12,i,.19)
  }
 }
-function animal(kind,x,y,yaw,roll,seed,z,schoolId){
+function animal(kind,x,y,yaw,roll,seed,z,schoolId,member,stroke=0){
  const size=catalog[kind][2]*ppm
- objects.push({kind,x,y,z:z*ppm,yaw,roll,seed,size,schoolId})
+ objects.push({kind,x,y,z:z*ppm,yaw,roll,seed,size,schoolId,member,stroke})
 }
 function flock(kind,m,count,spacing,center,pace){
  if(abs(Y(m)-H*.5)>H) return
  const cols=min(Math.ceil(count/2),max(3,Math.floor(W*.52/(spacing*ppm))))
  for(let i=0;i<count;i++){
   const row=Math.floor(i/cols)-(Math.ceil(count/cols)-1)*.5
-  const p=formation(clock,pace,m,.155*W/ppm,spacing,i%cols-(cols-1)*.5,row,i)
-  animal(kind,W*center+p.x*ppm,Y(m)+p.y*ppm,p.yaw,p.angle,i*1.6+.52*p.stroke,.09+p.z,kind+'@'+m)
+  const id=kind+'@'+m,time=advance(id,i,clock)
+  const p=formation(time,pace,m,.155*W/ppm,spacing,i%cols-(cols-1)*.5,row,i)
+  animal(kind,W*center+p.x*ppm,Y(m)+p.y*ppm,p.yaw,p.angle,i*1.6+.52*p.stroke,.09+p.z,id,i,time-clock)
  }
 }
 // A small visible part of a dolphin pod circles the shoal. Their staggered
@@ -156,12 +159,16 @@ function pod(t){
   animal('dolphin',W*(.53+.43*sin(a)),Y(4.9)+ppm*(.42*sin(2*a+.6)+.44*(i-1)),
    turn,Math.atan2(dy*dx,dx*dx+dz*dz),i*3,.68*cos(a)-.43*i,'pod')
  }
- // Longitudinal spacing is larger than the vertical separation in a bait ball.
+ // Anchovies circulate inside the ball. Each follows its own curved path
+ // through depth, including during a burst as a dolphin cuts across it.
  for(let i=0;i<38;i++){
-  const a=i*2.39996+.27*sin(t*.72+i),r=Math.sqrt((i+.5)/38)
-  const x=.5*W+ppm*(.20*sin(t*.74)+.84*r*cos(a))
-  const y=Y(4.4)+ppm*(.30*r*sin(a)+.115*sin(.8*t+1.3*r))
-  animal('anchovy',x,y,PI*.5+1.39*sin(t*.74+1.5+.42*cos(a)),.15*cos(a),i*2.1,.07+.12*sin(i*4.8),'bait')
+  const time=advance('bait',i,t),r=Math.sqrt((i+3)/41)
+  const a=i*2.39996+time*(.71+.12*sin(i)),b=1.7*a+2.4*i
+  const dx=-.81*r*sin(a),dz=.39*r*cos(a),dy=.184*cos(b)
+  const x=.5*W+ppm*(.16*sin(t*.68)+.81*r*cos(a))
+  const y=Y(4.4)+ppm*(.108*sin(b)+.21*sin(3.3*i)+.08*sin(.8*t+r))
+  animal('anchovy',x,y,Math.atan2(-dz,-dx),Math.atan2(dy*dx,dx*dx+dz*dz),
+   i*2.1,.09+.39*r*sin(a),'bait',i,time-t)
  }
 }
 function offshore(t){
@@ -186,74 +193,6 @@ function offshore(t){
   ['lantern',421,21,.17,.53,.42],['lantern',481,17,.16,.55,.32]])flock(...a)
 }
 
-// Soft avoidance rides on top of the animal's own route. An individual
-// retains its impulse while its neighbours and the camera keep moving.
-const reflexes=new Map()
-const response={
- anchovy:'scatter',mackerel:'scatter',hake:'scatter',bluefish:'scatter',lantern:'scatter',
- market:'jet',squid:'jet',krill:'scatter',barracuda:'bank',tuna:'bank',salmon:'bank',
- seal:'look',lion:'look',dolphin:'look',ray:'bank',mola:'bank',shark:'bank',
- thresher:'bank',leopard:'bank',sheephead:'bank',rockfish:'bank',sablefish:'bank',
- viper:'bank',lingcod:'look',wolfeel:'look',thornyhead:'look',
- octopus:'hide',anemone:'fold',plumose:'fold',kelp:'bend',grass:'bend',
- prawn:'duck',redcrab:'duck',crab:'duck'
-}
-const food={dolphin:['anchovy'],thresher:['anchovy'],lion:['market'],shark:['market','hake'],
- viper:['lantern','krill'],barracuda:['anchovy'],salmon:['anchovy'],lingcod:['bluefish']}
-function react(o,key,dt,point,hunters){
- const mode=response[o.kind]
- if(!mode)return
- const height=Array.isArray(o.size)?o.size[1]:o.size
- const x=o.x+o.z*pan,y=o.y-height*(mode==='bend'?.61:o.kind==='plumose'?.72:0)
- let ax=0,ay=0,strength=0
- if(point){
-  const r=clamp(height*.59+.19*ppm,42,.36*min(W,H))
-  const dx=x-point[0],dy=y-point[1]
-  const dist=Math.hypot(dx,dy)
-  strength=max(0,1-dist/r)
-  // The small dead zone leaves time to tap a moving fish.
-  ax=dx/(dist+8)*strength;ay=dy/(dist+8)*strength
- }
- if(mode==='scatter'||mode==='jet'){
-  for(const h of hunters){
-   if(!food[h.kind].includes(o.kind))continue
-   const side=h.kind==='thresher'?.05:.35
-   const dx=o.x-h.x+side*h.size*cos(h.yaw),dy=o.y-h.y,dz=o.z-h.z+side*h.size*sin(h.yaw)
-   const r=h.size*.39+ppm*.21,dist=Math.hypot(dx,dy,dz*.67)
-   if(dist>=r)continue
-   const fear=(1-dist/r)**2
-   ax+=dx*3.3*fear/(dist+1);ay+=dy*3.3*fear/(dist+1)
-   strength=max(strength,fear)
-  }
- }
- let state=reflexes.get(key)
- if(!state){
-  if(!strength)return
-  state={x:0,y:0,f:0}
-  reflexes.set(key,state)
- }
- state.time=clock
- const follow=1-exp(-dt*(strength>state.f?9:2.75))
- state.f+=(strength-state.f)*follow
- state.x+=(ax-state.x)*follow
- state.y+=(ay-state.y)*follow
- const f=state.f
- if(mode==='fold'||mode==='hide'||mode==='bend'||mode==='duck'){
-  o.reaction=mode==='bend'?state.x:f
- }else if(mode==='look'){
-  o.pitch=(o.pitch||0)-.41*state.y
-  o.roll=(o.roll||0)+.26*state.y*cos(o.yaw)
-  o.yaw+=.26*state.x
- }else{
-  const flight=mode==='bank'?.24:mode==='jet'?.56:.43
-  o.x+=ppm*flight*state.x
-  o.y+=ppm*flight*(state.y-(mode==='jet'?.3*f:0))
-  const turn=state.y*cos(o.yaw)*.61
-  if(o.fish){o.angle+=turn;o.beat+=2.3*f}
-  else {o.roll+=turn;o.seed+=1.56*f}
-  o.yaw+=sin(o.yaw)*state.x*.86
- }
-}
 function assemble(dt,point){
  // Place in local coordinates, then project only once. Picking, keyboard
  // targets, lighting and movement all consume the same projected positions.
@@ -266,15 +205,9 @@ function assemble(dt,point){
   if(id===-1&&across>.22)return
   objects=[]
   populate()
-  const indices=new Map()
+  populateExpansion(id,clock)
   for(const o of objects){
    o.x+=offset
-   if(response[o.kind]){
-    const prefix=o.schoolId||o.kind
-    const index=indices.get(prefix)||0
-    indices.set(prefix,index+1)
-    o.identity=id+':'+prefix+':'+index
-   }
    if(food[o.kind])hunters.push(o)
    view.push(o)
   }
@@ -293,9 +226,9 @@ function assemble(dt,point){
  })
  area(-1,()=>cliff(clock))
  area(1,()=>offshore(clock))
+ observe(view,hunters,passingStroke(point,dt))
  objects=[]
  for(const o of view){
-  if(o.identity)react(o,o.identity,dt,point,hunters)
   if(catalog[o.kind])markObject(o)
   const extent=drawRadius(o)+15
   const cx=o.x+pan*o.z
@@ -304,11 +237,10 @@ function assemble(dt,point){
   if(cy-extent>H||d>=100&&cy+extent<0)continue
   objects.push(o)
  }
- for(const [id,s] of reflexes)if(clock-s.time>.5||s.f<.001)reflexes.delete(id)
 }
 function markObject(o){
  const size=typeof o.size==='number'?o.size:o.size[1],k=o.kind
- const rooted=['kelp','grass','coral','lace','plumose'].includes(k)
+ const rooted=rootedKind(k)
  const r=rooted?.44:o.fish?.13+.4*abs(cos(o.yaw)):.53
  const h=rooted?.5:o.fish?.15+.33*abs(sin(o.angle)):k==='mola'?.64:.41
  const x=o.x+pan*o.z

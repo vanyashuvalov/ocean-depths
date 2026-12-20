@@ -1,0 +1,23 @@
+# Рыбы рифов, шельфа и открытой воды
+
+Длина в карточке относится к показанной особи. Глубины на маршруте иллюстративны. Название каждого вида в таблице ведёт к описанию его биологии. Снимки загружаются с iNaturalist без изменений. Часть авторов разрешает только некоммерческое использование.
+
+| Вид | Фотография | Автор и условия использования |
+|---|---|---|
+| [Губан-сеньорита](https://www.montereybayaquarium.org/animals-the-ocean/animals-a-to-z/senorita) | [Halichoeres californicus](https://www.inaturalist.org/photos/7436934) | © Jonathan Lavan, underpressurephotog.com · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Водорослевый живородковый окунь](https://www.waterboards.ca.gov/bacterialobjectives/docs/draft_staff_report.pdf#page=61) | [Brachyistius frenatus](https://www.inaturalist.org/photos/323745342) | Steve Lonhart (SIMoN / MBNMS) · Public Domain |
+| [Полосатая эмбиотока](https://marinespecies.wildlife.ca.gov/striped-seaperch/false/) | [Embiotoca lateralis](https://www.inaturalist.org/photos/110585555) | © KJ · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Калифорнийский хромис](https://www.aquariumofpacific.org/onlinelearningcenter/species/blacksmith) | [Chromis punctipinnis](https://www.inaturalist.org/photos/90517218) | © Brian Gratwicke · [CC BY](https://creativecommons.org/licenses/by/4.0/) |
+| [Американский терпуг](https://wdfw.wa.gov/species-habitats/species/hexagrammos-decagrammus) | [Hexagrammos decagrammus](https://www.inaturalist.org/photos/117750924) | © KJ · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Кабезон](https://wdfw.wa.gov/species-habitats/species/scorpaenichthys-marmoratus) | [Scorpaenichthys marmoratus](https://www.inaturalist.org/photos/112504004) | © Sara Thiebaud · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Фарфоровый морской окунь](https://wdfw.wa.gov/species-habitats/species/sebastes-nebulosus) | [Sebastes nebulosus](https://www.inaturalist.org/photos/101087663) | Jeanne Luce · Public Domain |
+| [Тигровый морской окунь](https://wdfw.wa.gov/sites/default/files/publications/00727/wdfw00727.pdf#page=190) · [Сведения о виде](https://wdfw.wa.gov/species-habitats/species/sebastes-nigrocinctus) | [Sebastes nigrocinctus](https://www.inaturalist.org/photos/88372494) | © Sara Thiebaud · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Киноварный морской окунь](https://wdfw.wa.gov/species-habitats/species/sebastes-miniatus) | [Sebastes miniatus](https://www.inaturalist.org/photos/134209886) | © canaryrockfish · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Канареечный морской окунь](https://www.fisheries.noaa.gov/species/canary-rockfish) | [Sebastes pinniger](https://www.inaturalist.org/photos/149875693) | © Andrew Harmer · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Желтохвостый морской окунь](https://wdfw.wa.gov/species-habitats/species/sebastes-flavidus) · [Сведения о виде](https://wdfw.wa.gov/sites/default/files/2019-10/Attachment%20D%20Fed_WA%20Listed%20Spp%20EIS%20Update.pdf#page=42) | [Sebastes flavidus](https://www.inaturalist.org/photos/106972140) | © KJ · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Тихоокеанская сельдь](https://www.adfg.alaska.gov/index.cfm?adfg=herring.printerfriendly) | [Clupea pallasii](https://www.inaturalist.org/photos/44485075) | © Karolle Wall · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Калифорнийская ставрида](https://biogeodb.stri.si.edu/sftep/en/thefishes/species/1271) | [Trachurus symmetricus](https://www.inaturalist.org/photos/59025274) | © craigjhowe · [CC BY-NC-ND](https://creativecommons.org/licenses/by-nc-nd/4.0/) |
+| [Тихоокеанская пеламида](https://biogeodb.stri.si.edu/sftep/en/thefishes/species/2218) | [Sarda chiliensis](https://www.inaturalist.org/photos/229544907) | © Jacob Avelar · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Длиннопёрый тунец](https://www.fisheries.noaa.gov/species/pacific-albacore-tuna) | [Thunnus alalunga](https://www.inaturalist.org/photos/636947875) | © Alison Kock · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Зубастый морской окунь](https://wdfw.wa.gov/species-habitats/species/sebastes-diploproa) | [Sebastes diploproa](https://www.inaturalist.org/photos/178839951) | © Fisheries and Oceans Canada · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |
+| [Калифорнийский макрурус](https://apps-afsc.fisheries.noaa.gov/Publications/AFSC-TM/TM-309_GadiformGuide-Press-Ready.pdf#page=57) | [Nezumia stelgidolepis](https://www.inaturalist.org/photos/117856336) | © paavoc · [CC BY-NC](https://creativecommons.org/licenses/by-nc/4.0/) |

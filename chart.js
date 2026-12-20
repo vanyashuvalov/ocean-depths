@@ -5,12 +5,12 @@ const west=$('#west'),east=$('#east'),torchButton=$('#lamp'),locationButton=$('#
 const regions=['Скалы','Каньон','Открытая вода']
 const routes=[
  ['Губан',8,'wrasse','Проследите, как губан опускает голову к морским ежам.'],
- ['Сардины',3,'shoal','Проведите по косяку. Соседи подхватывают поворот друг за другом.'],
+ ['Сардины',3,'shoal','Быстро проведите по краю стаи. Первые сардины ускорятся, за ними потянутся соседи.'],
  ['Дельфины',4,'dolphin','Следите за краем стаи анчоусов, когда дельфины заходят с двух сторон.'],
  ['Зубатка',32,'eel','У зубатки из расщелины выглядывает голова. Найдите её среди камней.'],
- ['Осьминог',73,'octopus','Подведите свет к осьминогу и посмотрите, как меняется окраска.'],
+ ['Осьминог',73,'octopus','Быстро проведите над осьминогом и проследите за изменением окраски.'],
  ['Морская лисица',29,'thresher','Посмотрите, какую часть тела этой акулы занимает хвост.'],
- ['Актинии',164,'anemone','Подведите фонарик к белой кроне актинии. Она втягивает щупальца.'],
+ ['Актинии',164,'anemone','Рассмотрите белую крону актинии. На концах её ветвей видны пучки щупалец.'],
  ['Синяя акула',214,'shark','Длинные грудные плавники помогают акуле планировать.'],
  ['Морской лев',78,'lion','Проследите за кальмарами, когда к ним приближается морской лев.'],
  ['Креветка',278,'shrimp','Найдите длинные усы креветки прямо над камнями.'],
@@ -38,25 +38,26 @@ const shapes={
  chain:'M8 11Q4 20 12 24Q2 22 8 11M14 8Q7 14 16 23Q25 14 14 8M22 6Q16 12 24 21Q33 12 22 6M31 4Q25 10 33 20Q41 10 31 4M40 6Q33 11 42 21Q50 12 40 6M49 8Q43 14 51 24Q60 15 49 8M56 16Q75 31 69 12Q76 35 53 18',
  viper:'M2 11L11 14 12 10Q18 5 28 11Q43 5 56 6Q41 7 35 13L62 17 71 12 69 24 62 19 36 19Q18 27 8 24L3 16 13 20Z M17 12a2 2 0 1 0 .1 0'
 }
-let currentArea=-1,lastRail=null,noteTimer,routeNote,tracking
+let currentArea=-1,lastRail=null,noteTimer,routeNote,tracking,guideTarget,guideUntil=0
 const focusSpecies={wrasse:'sheephead',shoal:'sardine',eel:'wolfeel',anemone:'plumose',lion:'lion',
  shrimp:'prawn',helmet:'crown',chain:'siphon'}
 // A guided dive hands the beam back immediately on manual aim or departure.
 // Track a shoal as a whole, but only the nearest solitary specimen.
 function guidedLight(){
+ guideTarget=null
  if(!tracking)return null
  const [,depth,icon]=tracking
  if(mouse||touchLight||drag||abs(d-depth)>2||abs(destination-across)>.05){
   tracking=null;return null
  }
- const kind=focusSpecies[icon]||icon,center=bleed+viewHeight*.5
+ const kind=tracking[4]||focusSpecies[icon]||icon,center=bleed+viewHeight*.5
  let x=0,y=0,n=0,closest=Infinity
  for(const o of objects){
   if(o.kind!==kind)continue
-  const px=o.x+o.z*pan,py=o.y-(kind==='plumose'?o.size*.65:0)
+  const px=o.x+o.z*pan,py=boundY(o)-(rootedKind(kind)&&kind!=='kelp'?o.size*.55:0)
   if(px<0||px>W||py<bleed||py>bleed+viewHeight)continue
-  if(o.schoolId){x+=px;y+=py;n++}
-  else if(abs(py-center)<closest){x=px;y=py;n=1;closest=abs(py-center)}
+  if(o.schoolId){x+=px;y+=py;n++;guideTarget=o}
+  else if(abs(py-center)<closest){guideTarget=o;x=px;y=py;n=1;closest=abs(py-center)}
  }
  return n?[x/n,y/n]:null
 }
@@ -82,8 +83,9 @@ function updateCompass(){
  if(!lit&&d<80)setLamp(true)
  if(torchButton.hidden!==(d<80))torchButton.hidden=d<80
  if(routeNote&&abs(d-routeNote[1])<1&&abs(across-destination)<.04){
-  if(d>32)tracking=routeNote
-  notice(routeNote[3],6000)
+  tracking=routeNote
+  guideUntil=clock+3.6
+  if(routeNote[3])notice(routeNote[3],6000)
   routeNote=null
  }
 }
@@ -96,24 +98,72 @@ const stopsOnMap=routes.map((route,index)=>{
  const [name,m,icon]=route,area=index%3-1
  const button=document.createElement('button')
  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 72 32"><path fill-rule="evenodd" d="'+shapes[icon]+'"/></svg>'+name+'<span>'+m+' м</span>'
- button.onclick=()=>{
-  chart.close()
-  mouse=touchLight=null
-  setLamp(true)
-  steer(area)
-  const depth=convert(m,0),progress=depth-min(.38,depth*.55/1.55)
-  scrollTo({top:routeLength*progress/10.47,behavior:reducedMotion.matches?'instant':'smooth'})
-  routeNote=route
- }
+ button.onclick=()=>visit(area,route)
  sites.append(button)
  return button
 })
+function visit(area,route){
+ chart.close()
+ mouse=touchLight=tracking=null
+ setLamp(true)
+ steer(area)
+ const depth=convert(route[1],0),progress=depth-min(.38,depth*.55/1.55)
+ scrollTo({top:routeLength*progress/10.47,behavior:reducedMotion.matches?'instant':'smooth'})
+ routeNote=route
+}
+// A repeat visitor can look for any species, even one too small to
+// recognize in the water. Keep shortcuts to the original 15 encounters.
+const atlasStops={...newSites}
+for(const [area,depths] of [
+ [-1,{sheephead:8,bluefish:4,wolfeel:32,nudibranch:14,crown:496}],
+ [0,{star:10,lace:10,grass:10,kelp:5,urchin:12,anemone:12,sardine:3,ray:7,nettle:19,lingcod:43,
+  octopus:73,rockfish:108,coral:114,hake:153,shark:214,squid:226,thornyhead:344,sablefish:379,
+  comb:400,siphon:500,anchovy:22,mackerel:61,salmon:86,leopard:15,tuna:129,mola:236,barracuda:34,
+  moon:27,egg:194,market:174,krill:312,seal:50,lion:99,crab:114,redcrab:12,abalone:10,cucumber:43,
+  sunflower:43,plumose:150,prawn:244}],
+ [1,{dolphin:4,thresher:29,purple:15,lantern:359,viper:478}]
+])for(const [kind,m] of Object.entries(depths))atlasStops[kind]=[area,m]
+const results=$('#results'),search=$('#search'),directory=$('#directory'),entries=[]
+const mapTab=$('#mapTab'),listTab=$('#listTab')
+$('#total').textContent=Object.keys(catalog).length
+const normalizeName=text=>text.toLowerCase().replaceAll('ё','е').trim()
+function buildDirectory(){
+ for(const [kind,[area,m]] of Object.entries(atlasStops).sort((a,b)=>a[1][1]-b[1][1])){
+  const [name,latin]=catalog[kind],place=regions[area+1]
+  const button=document.createElement('button')
+  button.innerHTML='<span>'+name+'<i>'+latin+'</i></span><span>'+m+' м<small>'+place+'</small></span>'
+  button.onclick=()=>visit(area,[name,m,kind,null,kind])
+  entries.push({button,match:normalizeName([name,latin,place,m].join(' '))})
+  results.append(button)
+ }
+}
+search.oninput=()=>{
+ const query=normalizeName(search.value)
+ let count=0
+ for(const entry of entries){
+  entry.button.hidden=!entry.match.includes(query)
+  if(!entry.button.hidden)count++
+ }
+ $('#empty').hidden=count>0
+ results.scrollTop=0
+}
+function mapMode(list){
+ if(list&&!entries.length)buildDirectory()
+ directory.hidden=!list
+ sites.hidden=$('#help').hidden=list
+ listTab.setAttribute('aria-pressed',String(list))
+ mapTab.setAttribute('aria-pressed',String(!list))
+ if(list&&!matchMedia('(pointer:coarse)').matches)search.focus()
+}
+listTab.onclick=()=>mapMode(true)
+mapTab.onclick=()=>mapMode(false)
 locationButton.onclick=()=>{
  mouse=touchLight=null
  hint.hidden=true
  routeNote=null
  const closest=routes.reduce((best,row,i)=>i%3===currentArea&&abs(d-row[1])<abs(d-routes[best][1])?i:best,currentArea)
  stopsOnMap.forEach((b,i)=>b.setAttribute('aria-current',i===closest&&abs(d-routes[i][1])<9?'location':'false'))
+ mapMode(false)
  chart.showModal()
 }
 $('#leaveMap').onclick=()=>chart.close()

@@ -107,6 +107,7 @@ grip.onlostpointercapture=()=>{if(!closing)resetPull()}
 // The Pacific sardine is covered by its species article. The hydrocoral
 // has no dedicated English page, so link to the genus listing the species.
 function wikiTitle(kind,latin){
+ if(newSites[kind])return newSites[kind][4]
  return ({dolphin:'Pacific_white-sided_dolphin',bluefish:'Blue_rockfish',thresher:'Common_thresher',
   lantern:'Northern_lampfish',viper:'Pacific_viperfish',wolfeel:'Wolf_eel',sheephead:'California_sheephead',
   crown:'Helmet_jellyfish',siphon:'Marrus',lace:'Stylaster',sardine:'Sardinops',ray:'Bat_ray',nettle:'Chrysaora_fuscescens',
@@ -118,7 +119,7 @@ function wikiTitle(kind,latin){
 }
 // Reuse the browser's image request across hover, selection and reopening.
 // A rejected request must leave the cache so a retry can actually fetch it.
-const photoCache=new Map()
+const photoCache=new Map(),previews=new Set()
 function photoUrl(kind,small){
  const src=photos[kind][0]
  // Use the bucket's regional endpoint for the fallback if the global host stalls.
@@ -133,8 +134,10 @@ function loadPhoto(kind,small=false,priority='high'){
  image.fetchPriority=priority
  const pending=new Promise(resolve=>{
   image.onload=()=>resolve(image)
-  image.onerror=()=>{photoCache.delete(src);resolve(null)}
+  image.onerror=()=>{if(photoCache.get(src)===pending)photoCache.delete(src);resolve(null)}
  })
+ // Do not retain decoded images for the entire atlas on a phone.
+ if(photoCache.size>=24)photoCache.delete(photoCache.keys().next().value)
  photoCache.set(src,pending)
  image.src=src
  return pending
@@ -226,7 +229,7 @@ function mark(kind,x,y,w,h){
  targets.push({kind,x,y,w:max(10,w),h:max(10,h)})
 }
 // Remember the animal at press time so that a swimming fish cannot outrun a tap.
-let pressed,highlight,touchLight
+let pressed,highlight,touchLight,previewKind
 const spot=new Float32Array([.5,.5,1,1]),lamp=new Float32Array(4)
 function aimLight(dt){
  // Keep touch aiming independent of hover and native vertical scrolling.
@@ -339,16 +342,16 @@ function hakeSchool(depth,time){
   const count=abs(u)>.35?2:abs(u)<.18?4:3
   for(let row=0;row<count;row++){
    const i=j*7+row,k=row-(count-1)*.5
-   const p=formation(time,.39,depth,wide*.135,.595,j-(columns-1)*.5,k,i)
-   fish('hake',W/2+ppm*p.x,Y(depth)+ppm*p.y,time*4.3+i*.78+p.stroke,p.angle,p.yaw,'hake'+depth,p.z)
+   const local=advance('hake'+depth,i,time),p=formation(local,.39,depth,wide*.135,.595,j-(columns-1)*.5,k,i)
+   fish('hake',W/2+ppm*p.x,Y(depth)+ppm*p.y,local*4.3+i*.78+p.stroke,p.angle,p.yaw,'hake'+depth,p.z,i)
   }
  }
 }
-function fish(kind,x,y,beat,angle,yaw,schoolId,offset){
+function fish(kind,x,y,beat,angle,yaw,schoolId,offset,member){
  const size=catalog[kind][2]*ppm
  if(y<-size*.36||y>H+size*.36)return
  const z=ppm*(.11+(offset??.1*sin(beat*.32)))
- objects.push({kind,x,y,z,size,fish:true,beat,angle,yaw,schoolId})
+ objects.push({kind,x,y,z,size,fish:true,beat,angle,yaw,schoolId,member})
 }
 function creature(kind,x,y,seed=0){
  // The folded octopus occupies less space than its fully extended span.
@@ -364,15 +367,18 @@ function inhabitants(dt){
   const x=W*(.514+.087*sin(.37*t)),y=Y(6.86)+.135*ppm*cos(t*.65)
   creature('ray',x,y)
   const base=Y(3.16)
-  const pointer=gesture?.aiming?touchLight:mouse
-  const threats=pointer?[[(pointer[0]+across*sectorWidth*W-W/2)/ppm,(pointer[1]-base)/ppm,.43]]:[]
-  threats.push([(x-W/2)/ppm,(y-base)/ppm,.72])
+  // A startle adds thrust in the direction of travel. Neighbours still
+  // align and keep their distance using the same boid integration.
+  for(const f of sardines.group){
+   const local=advance('sardines',f.member,t)
+   f.thrust=dt?max(0,(local-advance('sardines',f.member,t-dt))/dt-1):0
+  }
   // Many small steps preserve separation as the frame rate changes.
-  for(let left=dt;left>0;left-=1/90)sardines.swim(min(left,1/90),t,w*.74,threats)
+  for(let left=dt;left>0;left-=1/90)sardines.swim(min(left,1/90),t,w*.74)
   const centre=sardines.group.reduce((sum,f)=>sum+f.x,0)/sardines.group.length
   for(const f of sardines.group){
    const angle=clamp(f.vy/(abs(f.vx)+.18),-.55,.55)*cos(f.yaw)
-   fish('sardine',W/2+f.x*ppm,base+(f.y-.13*(f.x-centre)+.045*sin(2.7*f.x+t*.55))*ppm,f.beat,angle-.06,f.yaw,"sardines",.1*sin(f.beat*.11+f.y*9))
+   fish('sardine',W/2+f.x*ppm,base+(f.y-.13*(f.x-centre)+.045*sin(2.7*f.x+t*.55))*ppm,f.beat,angle-.06,f.yaw,"sardines",.1*sin(f.beat*.11+f.y*9),f.member)
   }
   for(let i=0;i<3;i++)creature('nettle',W*([.33,.58,.72][i]+.062*sin(.34*t+i)),Y([19,24,17][i])+ppm*.065*sin(1.5*t+i),i)
  }
@@ -407,7 +413,7 @@ function label(group,pointer){
  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
  for(const o of group){
   const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
-  const rooted=['kelp','grass','coral','lace','plumose'].includes(kind)
+  const rooted=rootedKind(kind)
   const above=rooted?1:({epiPlate:.36,mesoPlate:.5,ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
     crown:1.12,purple:.43,squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
   left=min(left,x);right=max(right,x)
@@ -415,7 +421,13 @@ function label(group,pointer){
  }
  const w=caption.offsetWidth,h=caption.offsetHeight
  const x=clamp((left+right-w)/2,12,W-w-12)
- const y=bottom-top>H*.45?pointer[1]-h-28:top>bleed+h+26?top-h-14:bottom+h+26<bleed+viewHeight?bottom+14:pointer[1]-h-32
+ let y=bottom-top>H*.45?pointer[1]-h-28:top>bleed+h+26?top-h-14:bottom+h+26<bleed+viewHeight?bottom+14:pointer[1]-h-32
+ // Keep the label clear of the shallow depth sign on narrow screens.
+ if(kind==='sardine'&&bottom+h+24<bleed+viewHeight){
+  const plate=objects.find(o=>o.kind==='epiPlate')
+  if(plate&&y<plate.y+.22*plate.size&&y+h>plate.y-.22*plate.size&&
+     x<plate.x+.51*plate.size&&x+w>plate.x-.51*plate.size)y=bottom+14
+ }
  caption.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(clamp(y-bleed,12,viewHeight-h-12))+'px,0)'
 }
 const reducedMotion=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)')
@@ -453,21 +465,23 @@ function frame(ms){
   hintShown=true
   if(!routeNote&&hint.hidden)notice('Удерживайте палец, чтобы направить фонарик',4200)
  }
- const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp,across})
+ const focus=clock<guideUntil&&card.hidden&&!chart.open?guideTarget:null
+ const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp,across,focus})
  const kind=hovered?.[0].kind
- if(kind&&kind!==highlight&&abs(diveSpeed)<.45)loadPhoto(kind)
- highlight=kind
- label(hovered,pointer)
+ if(kind&&kind!==previewKind&&abs(diveSpeed)<.45)loadPhoto(kind)
+ previewKind=kind
+ highlight=pointer?kind:null
+ label(hovered,pointer||[W/2,H/2])
  const visible=new Set(targets.map(o=>o.kind))
  for(const o of objects)if(zones[o.kind]&&o.x+o.size*.5>0&&o.x-o.size*.5<W&&o.y+o.size*.18>0&&o.y-o.size*.18<H)visible.add(o.kind)
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
   nextPhoto=t+.9
-  const candidate=targets.filter(o=>!photoCache.has(photoUrl(o.kind,true)))
+  const candidate=targets.filter(o=>!previews.has(o.kind))
    .sort((a,b)=>abs(a.y-H/2)-abs(b.y-H/2))[0]
-  if(candidate)loadPhoto(candidate.kind,true,'low')
+  if(candidate){previews.add(candidate.kind);loadPhoto(candidate.kind,true,'low')}
  }
  for(const [kind,b] of Object.entries(buttons))if(b.hidden===visible.has(kind))b.hidden=!b.hidden
- canvas.style.cursor=drag?'grabbing':hovered?'pointer':'grab'
+ canvas.style.cursor=drag?'grabbing':highlight?'pointer':'grab'
  requestAnimationFrame(frame)
 }

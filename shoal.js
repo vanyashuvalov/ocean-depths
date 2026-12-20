@@ -23,20 +23,22 @@ function patrol(clock,index,width){
 // in depth so a school can bank without forming a flat rectangular grid.
 function formation(t,pace,phase,span,spacing,column,row,i){
  const {sin,cos}=Math
- const lag=.29*column+.12*row+.09*sin(i*4.6)
+ // Bound the time lag by the distance between bodies. A fixed lag
+ // lets the leader overtake the next fish on wide, fast circuits.
+ const lag=Math.min(.23,.09*spacing/(span*pace))*(column+.53*row+.24*sin(i*4.6))
  const p=cruise(t-lag,pace,phase,span,.11+.14*spacing)
  const drift=t*.74+i*2.39
- p.x+=spacing*(column+.24*sin(3.8*row)+.09*cos(drift))
- p.y+=spacing*(row*(.43+.06*sin(t*.89+column))+.12*sin(column*.83+t*.65)+.062*sin(drift))
+ p.x+=spacing*(column+.24*sin(3.8*row)+.048*cos(drift))
+ p.y+=spacing*(row*(.51+.073*sin(t*.89+column))+.18*sin(column*.83+t*.65)+.085*sin(drift))
  p.z+=spacing*(.31*row+.17*sin(i*3.51+t*.42))
  return p
 }
 function school(){
  const group=Array.from({length:24},(_,i)=>({
   x:(i%6-2.5)*.27+.07*Math.sin(i*4.23)-.68,y:(Math.floor(i/6)-1.5)*.125+.044*Math.sin(i*7),
-  vx:.18,vy:0,beat:i*2.4,yaw:0
+  member:i,thrust:0,vx:.18,vy:0,beat:i*2.4,yaw:0
  }))
- function swim(dt,time,width,threats){
+ function swim(dt,time,width){
   const span=Math.max(.24,width*.5-1.06),a=.39*time-1.12+.14*Math.sin(time*.87)
   const cx=span*Math.sin(a),cy=.2*Math.sin(1.7*a)+.08*Math.sin(.49*time)
   for(const f of group){
@@ -52,13 +54,8 @@ function school(){
     }
    }
    if(neighbours){ax+=2*(sx/neighbours-f.vx);ay+=2*(sy/neighbours-f.vy)}
-   for(const [x,y,r] of threats){
-    const dx=f.x-x,dy=f.y-y,dist=Math.hypot(dx,dy)
-    if(dist<r){
-     const repel=5*(1-dist/r)/Math.max(.01,dist)
-     ax+=dx*repel;ay+=dy*repel
-    }
-   }
+   ax+=2.1*f.thrust*Math.cos(f.yaw)
+   ay+=.48*f.thrust*Math.sin(time*1.8+f.y)
    // The outside edge starts turning first, followed by the inner fish.
    ax+=.38*span*Math.cos(a+.23*(f.x-cx))+.058*Math.sin(f.beat*.46)
    ay+=.054*Math.sin(time*1.4+f.beat*.32)
@@ -72,7 +69,7 @@ function school(){
   for(const f of group){
    f.vx=clamp(f.vx+dt*f.ax,-.88,.88);f.vy=clamp(f.vy+dt*f.ay,-.58,.58)
    f.x+=dt*f.vx;f.y+=dt*f.vy
-   f.beat+=dt*(5+10*Math.hypot(f.vx,f.vy))
+   f.beat+=dt*(5+4*f.thrust+10*Math.hypot(f.vx,f.vy))
    const desired=Math.atan2(.048+.14*Math.abs(f.vy),f.vx)
    f.yaw+=clamp(desired-f.yaw,-dt*3.9,dt*3.9)
   }

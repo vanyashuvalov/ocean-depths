@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest?v=black18">
 <link rel="apple-touch-icon" href="ocean-icon.png">
 <title>Тихий океан · Залив Монтерей, 0–500 м</title>
-<link rel="stylesheet" href="style.css?v=bay20">
+<link rel="stylesheet" href="style.css?v=life21">
 </head><body>
 <div id="route"><main>
 <canvas id="life" aria-label="Залив Монтерей. Прокручивайте для погружения. Потяните вбок или нажмите стрелки для перемещения. Нажмите на обитателя или табличку, чтобы узнать о нём."></canvas>
@@ -27,8 +27,14 @@
 <svg viewBox="0 0 24 24"><path d="M8 9h8v2l-2 3v8h-4v-8l-2-3zM8 11h8M12 2v3M5 4l2 2m12-2-2 2"/></svg>
 </button>
 </div>
-<dialog id="chart" aria-labelledby="mapTitle">
-<header><h2 id="mapTitle">Карта погружения</h2><button id="leaveMap" aria-label="Закрыть карту">×</button></header>
+<dialog id="chart" aria-label="Карта погружения">
+<header><button id="mapTab" aria-pressed="true" aria-controls="sites">Карта</button>
+<button id="listTab" aria-pressed="false" aria-controls="directory">Все виды <span id="total"></span></button><button id="leaveMap" aria-label="Закрыть карту">×</button></header>
+<section id="directory" hidden>
+<input type="search" id="search" placeholder="Название, латынь или участок" aria-label="Поиск вида" autocomplete="off">
+<div id="results"></div>
+<p id="empty" hidden>Ничего не найдено</p>
+</section>
 <div id="sites"></div>
 <p id="help">Выберите встречу или перетаскивайте воду вбок</p>
 </dialog>
@@ -42,7 +48,16 @@
 <figure><div id="photo" role="status"></div><figcaption></figcaption></figure>
 <div id="species"><div id="length"></div><strong></strong><p></p></div><div id="facts" hidden></div></div>
 </article></main></div>
-<script src="water.js?v=bay20"></script><script src="fish.js?v=coast17"></script><script src="shoal.js?v=coast17"></script>
-<script src="atlas.js?v=coast17"></script><script src="slope.js?v=bay20"></script><script src="arms.js?v=coast17"></script><script src="pelagic.js?v=coast17"></script><script src="reef.js?v=coast17"></script><script src="diversity.js?v=bay20"></script><script src="swimmers.js?v=coast17"></script><script src="drift.js?v=coast17"></script><script src="bottom.js?v=coast17"></script><script src="coastguide.js?v=bay20"></script><script src="offshore.js?v=bay20"></script><script src="tide.js?v=bay20"></script><script src="transect.js?v=bay20"></script><script src="mesh.js?v=bay20"></script><script src="outline.js?v=bay20"></script><script src="scene.js?v=bay20"></script><script src="photos.js?v=bay20"></script><script src="ocean.js?v=bay20"></script>
-<script src="chart.js?v=bay20"></script>
+<script src="water.js?v=life21"></script><script src="fish.js?v=life21"></script><script src="shoal.js?v=life21"></script>
+<script src="atlas.js?v=life21"></script><script src="slope.js?v=life21"></script><script src="arms.js?v=life21"></script><script src="pelagic.js?v=life21"></script><script src="reef.js?v=life21"></script><script src="diversity.js?v=life21"></script><script src="swimmers.js?v=life21"></script><script src="drift.js?v=life21"></script><script src="bottom.js?v=life21"></script><script src="coastguide.js?v=life21"></script><script src="offshore.js?v=life21"></script><script src="tide.js?v=life21"></script><script src="transect.js?v=life21"></script><script src="mesh.js?v=life21"></script><script src="outline.js?v=life21"></script><script src="scene.js?v=life21"></script><script src="photos.js?v=life21"></script>
+<script src="shoals.js?v=life21"></script>
+<script src="shelf.js?v=life21"></script>
+<script src="pelagia.js?v=life21"></script>
+<script src="shoals-data.js?v=life21"></script>
+<script src="shelf-data.js?v=life21"></script>
+<script src="pelagia-data.js?v=life21"></script>
+<script src="expansion.js?v=life21"></script>
+<script src="behavior.js?v=life21"></script>
+<script src="ocean.js?v=life21"></script>
+<script src="chart.js?v=life21"></script>
 </body></html>

@@ -86,11 +86,14 @@ function meshBuilder(compact=false){
 const repeatedMeshes=new Set(['lace','kelp','grass','anemone','urchin','star','coral','plumose',
  'anchovy','mackerel','krill','market','bluefish','lantern','stone0','stone1','stone2','stone3'])
 function compactMesh(kind,pixelsPerMetre){
- return repeatedMeshes.has(kind)&&pixelsPerMetre<200
+ return (repeatedMeshes.has(kind)||familyOf[kind]>=10)&&pixelsPerMetre<200
 }
 function modelData(kind,compact=false){
  const m=meshBuilder(compact)
  if(kind.endsWith('Plate'))buildPlate(m,kind)
+ else if(familyOf[kind]===10)buildShoals(m,kind)
+ else if(familyOf[kind]===11)buildShelf(m,kind)
+ else if(familyOf[kind]===12)buildPelagia(m,kind)
  else if(familyOf[kind]===8)buildOffshore(m,kind)
  else if(familyOf[kind]===9)buildTide(m,kind)
  else if(familyOf[kind]===4)buildSwimmers(m,kind)
@@ -98,7 +101,7 @@ function modelData(kind,compact=false){
  else if(familyOf[kind]===6)buildBottom(m,kind)
  else if(['ray','octopus'].includes(kind))buildArms(m,kind)
  else if(['nettle','comb','squid','siphon'].includes(kind))buildPelagic(m,kind)
- else if(kind.startsWith('stone')||kind==='sand'||kind==='wall')buildStone(m,kind)
+ else if(kind.startsWith('stone')||kind==='sand'||kind==='bank'||kind==='wall')buildStone(m,kind)
  else buildReef(m,kind)
  return m.finish()
 }
@@ -131,6 +134,7 @@ function buildPlate(m,kind){
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=({data})=>{
   importScripts(...data.scripts)
+  Object.assign(familyOf,data.families)
   for(const kind of data.kinds){
    const compact=compactMesh(kind,data.ppm)
    const {vertices,indices}=modelData(kind,compact)
