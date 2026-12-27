@@ -19,7 +19,10 @@ function convert(value,k){
  const j=i<0?stops.length-1:i,[a,b]=[stops[j-1],stops[j]]
  return a[1-k]+(b[1-k]-a[1-k])*(value-a[k])/(b[k]-a[k])
 }
-const Y=m=>bleed+(bleed?viewHeight:H)*(.12+convert(m,0)-travel)
+// Most anchors and ruler ticks are whole metres. Only the camera and
+// fractional sites need a piecewise interpolation during the frame.
+const levels=Float64Array.from({length:maxDepth+1},(_,m)=>convert(m,0))
+const Y=m=>bleed+(bleed?viewHeight:H)*(.12+(levels[m]??convert(m,0))-travel)
 // On iOS the large canvas extends below the visible scroll viewport.
 let routeLength=1,routeNote=null
 const stage=$('main')
@@ -227,7 +230,7 @@ function show(kind){
 for(const [key,entry] of Object.entries({...zones,...catalog})){
  const name=entry.name??entry[0]
  const b=document.createElement('button');b.textContent=name;b.onclick=()=>show(key)
- $('nav').append(b);buttons[key]=b
+ b.hidden=true;$('nav').append(b);buttons[key]=b
 }
 $('#close').onclick=closeCard
 addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()})
@@ -417,8 +420,9 @@ function inhabitants(dt){
 }
 function habitat(o){objects.push(o)}
 const caption=$('#caption')
+let shown=new Set(),nextShown=new Set()
 function label(group,pointer){
- caption.hidden=!group
+ if(caption.hidden===!!group)caption.hidden=!group
  if(!group)return
  const {kind}=group[0],name=zones[kind]?'О зоне':catalog[kind][0]
  if(caption.textContent!==name)caption.textContent=name
@@ -482,7 +486,9 @@ function frame(ms){
  previewKind=kind
  highlight=pointer?kind:null
  label(hovered,pointer||[W/2,H/2])
- const visible=new Set(targets.map(o=>o.kind))
+ const visible=nextShown
+ visible.clear()
+ for(const o of targets)visible.add(o.kind)
  for(const o of objects)if(zones[o.kind]&&o.x+o.size*.5>0&&o.x-o.size*.5<W&&o.y+o.size*.18>0&&o.y-o.size*.18<H)visible.add(o.kind)
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
@@ -491,7 +497,12 @@ function frame(ms){
    targets.filter(o=>!previews.has(o.kind)).sort((a,b)=>abs(a.y-H/2)-abs(b.y-H/2))[0]
   if(candidate){previews.add(candidate.kind);loadPhoto(candidate.kind,true,'low')}
  }
- for(const [kind,b] of Object.entries(buttons))if(b.hidden===visible.has(kind))b.hidden=!b.hidden
- canvas.style.cursor=drag?'grabbing':highlight?'pointer':'grab'
+ // Leave the accessible species list alone unless something enters or
+ // leaves the frame. Do not read a DOM property for every atlas entry.
+ for(const k of shown)if(!visible.has(k))buttons[k].hidden=true
+ for(const k of visible)if(!shown.has(k))buttons[k].hidden=false
+ nextShown=shown;shown=visible
+ const cursor=drag?'grabbing':highlight?'pointer':'grab'
+ if(canvas.style.cursor!==cursor)canvas.style.cursor=cursor
  requestAnimationFrame(frame)
 }

@@ -45,10 +45,12 @@ function school(){
    let ax=(cx-f.x)*.69,ay=(cy-f.y)*1.54,neighbours=0,sx=0,sy=0
    for(const other of group){
     if(f===other)continue
-    const x=f.x-other.x,y=f.y-other.y,r=Math.hypot(x,2*y)
-    if(r<.57){sx+=other.vx;sy+=other.vy;neighbours++}
+    const x=f.x-other.x,y=f.y-other.y,r2=x*x+4*y*y
+    if(r2>=.57*.57)continue
+    sx+=other.vx;sy+=other.vy;neighbours++
     // A fish needs more clearance nose to tail than above or below.
-    if(r<.30){
+    if(r2<.30*.30){
+     const r=Math.sqrt(r2)
      const force=(.30-r)*18/Math.max(r,.01)
      ax+=x*force;ay+=2*y*force
     }

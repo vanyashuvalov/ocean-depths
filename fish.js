@@ -130,30 +130,24 @@ function makeFish(small,kind=small?'sardine':'shark'){
  return {vertices:new Float32Array(vertices),indices:new Uint16Array(indices)}
 }
 function fishRenderer(gl){
- const program=gl.createProgram()
- function compile(type,code){
-  const shader=gl.createShader(type)
-  gl.shaderSource(shader,code);gl.compileShader(shader)
-  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader))
-  gl.attachShader(program,shader)
- }
- compile(gl.VERTEX_SHADER,`
+ // Bind the same slots in both passes. With no instancing extension the
+ // final three slots are constant attributes supplied for each draw.
+ const attributes=['pos','normal','part','pose','swim','view']
+ const vertex=`
  attribute vec3 pos,normal;
  attribute float part;
- uniform vec4 pose;
- uniform float heading;
- uniform vec3 view;
+ attribute vec4 pose,swim,view;
  uniform vec2 screen;
- uniform float key;
+ varying float key;
  ${lightSpace}
- uniform vec3 motion;
+ varying vec3 motion;
  uniform float species;
  varying vec3 P,N,world;
  varying vec2 uv;
  varying float id;
  mat2 rotate(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  void main(){
-  P=pos;id=part;
+  P=pos;id=part;motion=swim.xyz;key=view.w;
   vec3 p=pos,n=normal;
   float u=max(0.,p.x+1.),a=pose.w-.78*p.x;
   float bend=species<.5?.027:species<2.5?.022:species==5.?.023:.011;
@@ -170,7 +164,7 @@ function fishRenderer(gl){
    p.y+=stroke*(species==1.?.039:.107);
    p.z*=1.+stroke*.088;
   }
-  float yaw=heading+.043*sin(pose.w*.47);
+  float yaw=swim.w+.043*sin(pose.w*.47);
   p.xz=rotate(yaw)*p.xz;n.xz=rotate(yaw)*n.xz;
   p.yz=rotate(.11*sin(pose.w*.54))*p.yz;
   n.yz=rotate(.11*sin(pose.w*.54))*n.yz;
@@ -183,15 +177,15 @@ function fishRenderer(gl){
   vec2 q=pose.xy+p.xy*pose.z*.1+vec2(view.y*z,0.);
   world=vec3(pose.xy+p.xy*pose.z*.1,z)/view.z;uv=q/screen;
   gl_Position=key< -1.5?shadowPosition(world,key):vec4((q/screen*2.-1.)*vec2(1.,-1.),-z/view.z,1.);
- }`)
- compile(gl.FRAGMENT_SHADER,`
+ }`
+ const program=gpuProgram(gl,vertex,`
  precision highp float;
  varying vec3 P,N,world;
  varying vec2 uv;
  varying float id;
- uniform vec3 motion;
+ varying vec3 motion;
  uniform float species;
- uniform float time,key,depth;
+ uniform float time,depth;
  ${immersionLight}
  float grain(vec2 q){
   vec2 p=floor(q);
@@ -202,8 +196,6 @@ function fishRenderer(gl){
  }
  void main(){
   vec3 n=normalize(N);if(n.z<0.)n=-n;
-  if(key< -1.5){gl_FragColor=storeDepth();return;}
-  if(key>=0.){gl_FragColor=vec4(key,0.,0.,1.);return;}
   bool small=motion.x<0.;
   vec3 light=localDirection(world,depth);
   float diffuse=max(0.,dot(light,n));
@@ -283,9 +275,41 @@ function fishRenderer(gl){
   }
   color=immersed(color,world,n,uv,depth,time,species<.5?.6:.96);
   gl_FragColor=vec4(color*motion.z,motion.z);
- }`)
- gl.linkProgram(program);gl.useProgram(program)
- if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+ }`,attributes)
+ // Reuse the exact skin deformation for picking and shadows. No lighting
+ // or normal transforms need to survive linking this second program.
+ const auxiliary=gpuProgram(gl,vertex,`
+ precision highp float;
+ varying float key;
+ ${depthPacking}
+ void main(){
+  gl_FragColor=key>=0.?vec4(key,0.,0.,1.):storeDepth();
+ }`,attributes)
+ const uniforms=[program,auxiliary].map(shader=>{
+  const locations={}
+  for(const k of ['screen','species','emitter','torch','time','depth'])locations[k]=gl.getUniformLocation(shader,k)
+  return locations
+ })
+ gl.useProgram(program)
+ gl.uniform1i(gl.getUniformLocation(program,'torchMap'),2)
+ const instancing=gl.getExtension('ANGLE_instanced_arrays')
+ const vao=gl.getExtension('OES_vertex_array_object')
+ const stream=instancing&&gl.createBuffer()
+ const data=new Float32Array(12*64)
+ function bindGeometry(m){
+  gl.bindBuffer(gl.ARRAY_BUFFER,m.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i)
+  for(let i=0;i<3;i++){
+   gl.enableVertexAttribArray(i)
+   gl.vertexAttribPointer(i,i===2?1:3,gl.FLOAT,false,28,i*12)
+  }
+  if(instancing)gl.bindBuffer(gl.ARRAY_BUFFER,stream)
+  for(let i=3;i<6;i++){
+   if(!instancing){gl.disableVertexAttribArray(i);continue}
+   gl.enableVertexAttribArray(i)
+   gl.vertexAttribPointer(i,4,gl.FLOAT,false,48,(i-3)*16)
+   instancing.vertexAttribDivisorANGLE(i,1)
+  }
+ }
  const models=fishKinds.map((kind,index)=>{
   const data=makeFish(index===1,kind)
   function buffer(type,array){
@@ -293,29 +317,61 @@ function fishRenderer(gl){
   }
   return {v:buffer(gl.ARRAY_BUFFER,data.vertices),i:buffer(gl.ELEMENT_ARRAY_BUFFER,data.indices),count:data.indices.length}
  })
- const location=name=>gl.getUniformLocation(program,name)
- const torch=location('torch'),emitter=location('emitter')
- gl.uniform1i(location('torchMap'),2)
- const depth=location('depth'),species=location('species'),key=location('key'),view=location('view')
- const heading=location('heading'),pose=location('pose'),screen=location('screen'),motion=location('motion'),time=location('time')
- const attributes=['pos','normal','part'].map(k=>gl.getAttribLocation(program,k))
+ let un,active=-1,used=0
+ function flush(){
+  if(!used)return
+  gl.bindBuffer(gl.ARRAY_BUFFER,stream)
+  gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,used),gl.STREAM_DRAW)
+  instancing.drawElementsInstancedANGLE(gl.TRIANGLES,models[active].count,gl.UNSIGNED_SHORT,0,used/12)
+  used=0
+ }
  gl.enable(gl.DEPTH_TEST)
  return {
-  begin(w,h,t,d,spot,lamp){
-   gl.useProgram(program)
-   gl.uniform4fv(torch,spot);gl.uniform4fv(emitter,lamp)
-   gl.uniform2f(screen,w,h);gl.uniform1f(time,t);gl.uniform1f(depth,d)
+  begin(w,h,t,d,spot,lamp,pass=false){
+   un=uniforms[pass?1:0]
+   gl.useProgram(pass?auxiliary:program)
+   gl.uniform2f(un.screen,w,h);gl.uniform4fv(un.emitter,lamp)
+   if(!pass){
+    gl.uniform4fv(un.torch,spot);gl.uniform1f(un.time,t);gl.uniform1f(un.depth,d)
+   }
   },
   draw(x,y,size,phase,small,angle,alpha,yaw,kind,z,pan,range,id){
-   gl.uniform1f(key,id);gl.uniform3f(view,z,pan,range)
-   gl.uniform1f(heading,yaw)
    const index=kind?fishKinds.indexOf(kind):Number(small)
    const m=models[index]
-   gl.uniform1f(species,index)
-   gl.bindBuffer(gl.ARRAY_BUFFER,m.v);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.i)
-   attributes.forEach((a,i)=>{gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,i===2?1:3,gl.FLOAT,false,28,i*12)})
-   gl.uniform4f(pose,x,y,size,phase);gl.uniform3f(motion,small?-1:1,angle,alpha)
-   gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)
+   // Merge only adjacent instances to retain the front-to-back depth
+   // order and exact tie breaking of the ID pass.
+   if(index!==active){
+    flush()
+    active=index
+    gl.uniform1f(un.species,index)
+    if(vao&&m.vao)vao.bindVertexArrayOES(m.vao)
+    else{
+     if(vao)vao.bindVertexArrayOES(m.vao=vao.createVertexArrayOES())
+     bindGeometry(m)
+    }
+   }
+   if(!instancing){
+    gl.vertexAttrib4f(3,x,y,size,phase)
+    gl.vertexAttrib4f(4,small?-1:1,angle,alpha,yaw)
+    gl.vertexAttrib4f(5,z,pan,range,id)
+    gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0)
+    return
+   }
+   data[used++]=x;data[used++]=y;data[used++]=size;data[used++]=phase
+   data[used++]=small?-1:1;data[used++]=angle;data[used++]=alpha;data[used++]=yaw
+   data[used++]=z;data[used++]=pan;data[used++]=range;data[used++]=id
+   if(used===data.length)flush()
+  },
+  end(){
+   if(active<0)return
+   flush()
+   active=-1
+   // Divisors are VAO state. Leave the shared default VAO non-instanced.
+   if(vao)vao.bindVertexArrayOES(null)
+   else if(instancing)for(let i=3;i<6;i++){
+    instancing.vertexAttribDivisorANGLE(i,0)
+    gl.disableVertexAttribArray(i)
+   }
   }
  }
 }

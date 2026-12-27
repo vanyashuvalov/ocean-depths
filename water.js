@@ -179,6 +179,12 @@ vec4 projectTorch(vec3 p){
 vec4 shadowPosition(vec3 p,float pass){
  return pass< -2.5?projectTorch(p):vec4(projectSun(p),1.);
 }`
+const depthPacking=`
+vec4 storeDepth(){
+ float z=gl_FragCoord.z*255.;
+ return vec4(floor(z)/255.,fract(z),0.,1.);
+}
+`
 const immersionLight=`
 ${waveLight}
 ${torchLight}
@@ -188,10 +194,7 @@ uniform sampler2D shadowMap,torchMap;
 vec3 localDirection(vec3 p,float depth){
  return normalize(mix(sunDirection(),normalize(emitter.xyz-p),night(depth)));
 }
-vec4 storeDepth(){
- float z=gl_FragCoord.z*255.;
- return vec4(floor(z)/255.,fract(z),0.,1.);
-}
+${depthPacking}
 float visibility(sampler2D image,vec3 ndc,float nl,float scale){
  vec3 q=ndc*.5+.5;
  if(any(lessThan(q.xy,vec2(0.)))||any(greaterThan(q.xy,vec2(1.))))return 1.;

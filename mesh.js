@@ -4,7 +4,24 @@ function compactGrid(nu,nv){
  return [nu>=10?Math.max(8,Math.round(nu*.54)):nu,nv>=8?Math.max(6,Math.round(nv*.57)):nv]
 }
 function meshBuilder(compact=false){
- const vertices=[],indices=[],colors=new Map()
+ const colors=new Map()
+ let vertices=new Float32Array(0),indices=new Uint16Array(0)
+ let vertexCount=0,indexCount=0
+ // Reserve a whole patch at a time. A packed buffer avoids the much larger
+ // arrays of JS numbers that would coexist with both WebGL buffers at finish.
+ function grow(buffer,needed,limit){
+  if(needed<=buffer.length)return buffer
+  const next=new buffer.constructor(Math.min(limit,Math.max(needed,buffer.length*2)))
+  next.set(buffer)
+  return next
+ }
+ function finish(){
+  // Transfer only used bytes to the render thread, with no spare capacity.
+  return {
+   vertices:vertexCount*10===vertices.length?vertices:vertices.slice(0,vertexCount*10),
+   indices:indexCount===indices.length?indices:indices.slice(0,indexCount)
+  }
+ }
  const {PI,sin,cos,hypot}=Math
  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]]
  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
@@ -13,11 +30,13 @@ function meshBuilder(compact=false){
   return h>1e-13?v.map(x=>x/h):otherwise
  }
  function rgb(hex){
-  if(!colors.has(hex)){
+  let c=colors.get(hex)
+  if(!c){
    const n=parseInt(hex.slice(1),16)
-   colors.set(hex,[(n>>16)/255,((n>>8)&255)/255,(n&255)/255])
+   c=[(n>>16)/255,((n>>8)&255)/255,(n&255)/255]
+   colors.set(hex,c)
   }
-  return colors.get(hex)
+  return c
  }
  function grid(nu,nv,fn,color,part=0,ballPoles=false){
   // Dense repeaters can be only a few pixels wide. Retain each limb,
@@ -26,33 +45,55 @@ function meshBuilder(compact=false){
    ;[nu,nv]=compactGrid(nu,nv)
    if(ballPoles){nu=Math.min(nu,8);nv=Math.min(nv,6)}
   }
-  const base=vertices.length/10,stride=nv+1
-  if(base+(nu+1)*stride>65535)throw Error('Mesh exceeds WebGL 1 index limit')
-  const pts=[]
-  for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)pts.push(fn(i/nu,j/nv))
+  const base=vertexCount,stride=nv+1
+  vertexCount+=(nu+1)*stride
+  if(vertexCount>65535)throw Error('Mesh exceeds WebGL 1 index limit')
+  vertices=grow(vertices,vertexCount*10,65535*10)
+  indices=grow(indices,indexCount+6*nu*(ballPoles?nv-1:nv),65535*6)
+  const pts=new Array((nu+1)*stride)
+  for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++)pts[i*stride+j]=fn(i/nu,j/nv)
   const close=(a,b)=>{
    const p=pts[a],q=pts[b]
    return (p[0]-q[0])**2+(p[1]-q[1])**2+(p[2]-q[2])**2<1e-14
   }
+  const solid=typeof color==='function'?null:rgb(color)
   for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){
    const k=i*stride+j,l=base+k,u=i/nu,v=j/nv
-   const wrapU=close(j,nu*stride+j),wrapV=close(k-j,k-j+nv)
-   let du=sub(pts[k+(i<nu?stride:wrapU?stride*(1-nu):0)],pts[k-(i?stride:wrapU?stride*(1-nu):0)])
-   let dv=sub(pts[k+(j<nv?1:wrapV?1-nv:0)],pts[k-(j?1:wrapV?1-nv:0)])
+   // Only boundary vertices can sample across a closed seam. Keep the
+   // two tangents and normal in registers instead of allocating 4 vectors.
+   const wrapU=(i===0||i===nu)&&close(j,nu*stride+j)
+   const wrapV=(j===0||j===nv)&&close(k-j,k-j+nv)
+   let a=pts[k+(i<nu?stride:wrapU?stride*(1-nu):0)],b=pts[k-(i?stride:wrapU?stride*(1-nu):0)]
+   let ux=a[0]-b[0],uy=a[1]-b[1],uz=a[2]-b[2]
+   a=pts[k+(j<nv?1:wrapV?1-nv:0)];b=pts[k-(j?1:wrapV?1-nv:0)]
+   let vx=a[0]-b[0],vy=a[1]-b[1],vz=a[2]-b[2]
    // Poles converge to one point. Use the neighbouring ring's tangent.
-   if(hypot(...du)<1e-10){
-    const m=k+(j? -1:1);du=sub(pts[m+(i<nu?stride:0)],pts[m-(i?stride:0)])
+   if(ux*ux+uy*uy+uz*uz<1e-20){
+    const m=k+(j?-1:1)
+    a=pts[m+(i<nu?stride:0)];b=pts[m-(i?stride:0)]
+    ux=a[0]-b[0];uy=a[1]-b[1];uz=a[2]-b[2]
    }
-   if(hypot(...dv)<1e-10){
-    const m=k+(i?-stride:stride);dv=sub(pts[m+(j<nv?1:0)],pts[m-(j?1:0)])
+   if(vx*vx+vy*vy+vz*vz<1e-20){
+    const m=k+(i?-stride:stride)
+    a=pts[m+(j<nv?1:0)];b=pts[m-(j?1:0)]
+    vx=a[0]-b[0];vy=a[1]-b[1];vz=a[2]-b[2]
    }
-   const shade=typeof color==='function'?color(u,v):color
-   const p=pts[k],n=unit(cross(du,dv)),c=rgb(shade)
-   vertices.push(p[0],p[1],p[2],n[0],n[1],n[2],c[0],c[1],c[2],typeof part==='function'?part(u,v):part)
+   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,h=hypot(nx,ny,nz)
+   const p=pts[k],c=solid||rgb(color(u,v)),o=l*10
+   vertices[o]=p[0];vertices[o+1]=p[1];vertices[o+2]=p[2]
+   vertices[o+3]=h>1e-13?nx/h:0
+   vertices[o+4]=h>1e-13?ny/h:0
+   vertices[o+5]=h>1e-13?nz/h:1
+   vertices[o+6]=c[0];vertices[o+7]=c[1];vertices[o+8]=c[2]
+   vertices[o+9]=typeof part==='function'?part(u,v):part
    if(i<nu&&j<nv){
     // Ball poles collapse a row to a point. Omit only zero-area faces.
-    if(!ballPoles||j>0)indices.push(l,l+stride,l+1)
-    if(!ballPoles||j<nv-1)indices.push(l+1,l+stride,l+stride+1)
+    if(!ballPoles||j>0){
+     indices[indexCount++]=l;indices[indexCount++]=l+stride;indices[indexCount++]=l+1
+    }
+    if(!ballPoles||j<nv-1){
+     indices[indexCount++]=l+1;indices[indexCount++]=l+stride;indices[indexCount++]=l+stride+1
+    }
    }
   }
  }
@@ -76,10 +117,11 @@ function meshBuilder(compact=false){
   })
   grid(steps,sides,(u,v)=>{
    const i=Math.round(u*steps),[a,b]=frames[i],r=typeof radius==='function'?radius(u):radius
-   return spine[i].map((x,k)=>x+r*(a[k]*cos(v*2*PI)+b[k]*sin(v*2*PI)))
+   const p=spine[i],c=cos(v*2*PI),s=sin(v*2*PI)
+   return [p[0]+r*(a[0]*c+b[0]*s),p[1]+r*(a[1]*c+b[1]*s),p[2]+r*(a[2]*c+b[2]*s)]
   },color,part)
  }
- return {grid,ball,tube,finish:()=>({vertices:new Float32Array(vertices),indices:new Uint16Array(indices)})}
+ return {grid,ball,tube,finish}
 }
 // Choose the mesh once per viewport scale, never from frame rate. Otherwise
 // details pop as the camera passes an animal or the device warms up.
@@ -135,13 +177,17 @@ function buildPlate(m,kind){
 // of typed arrays so each model needs only one copy before GPU upload.
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
  self.onmessage=({data})=>{
-  importScripts(...data.scripts)
-  Object.assign(familyOf,data.families)
+  // The main thread can request another depth while this worker is warm.
+  // Messages on one worker are ordered, so model code is loaded only once.
+  if(data.scripts){
+   importScripts(...data.scripts)
+   Object.assign(familyOf,data.families)
+   return
+  }
   for(const kind of data.kinds){
    const compact=compactMesh(kind,data.ppm)
    const {vertices,indices}=modelData(kind,compact)
    self.postMessage({kind,vertices,indices,compact},[vertices.buffer,indices.buffer])
   }
-  self.close()
  }
 }

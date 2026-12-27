@@ -137,6 +137,20 @@ for(const [area,depths] of [
   sunflower:43,plumose:150,prawn:244}],
  [1,{dolphin:4,thresher:29,purple:15,lantern:359,viper:478}]
 ])for(const [kind,m] of Object.entries(depths))atlasStops[kind]=[area,m]
+// Measure look-ahead in view heights because the route compresses metres
+// at depth. Include repeated sightings and the substrate under each habitat.
+function nearbyModels(m){
+ const at=convert(m,0),distance=new Map()
+ function add(kind,depth){
+  const gap=Math.abs(convert(depth,0)-at)
+  if(gap<2.4&&!fishKinds.includes(kind)&&gap<(distance.get(kind)??Infinity))distance.set(kind,gap)
+ }
+ for(const [kind,[,depth]] of Object.entries(atlasStops))add(kind,depth)
+ for(const [depth,kind] of zoneStops)add(kind,depth)
+ if(m>340)for(const lane of diveLanes)for(const {kind,m} of lane)add(kind,m)
+ for(const [kind,depth] of [['market',78],['market',232],['anchovy',4],['stoneShelfL',10],['stoneShelfR',12],['bank',56]])add(kind,depth)
+ return [...distance.keys()].sort((a,b)=>distance.get(a)-distance.get(b))
+}
 const results=$('#results'),search=$('#search'),directory=$('#directory'),entries=[]
 const mapTab=$('#mapTab'),listTab=$('#listTab')
 $('#total').textContent=Object.keys(catalog).length
