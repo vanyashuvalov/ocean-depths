@@ -23,7 +23,7 @@ for(const [kind,site] of Object.entries(newSites)){
   const id=m*3+side
   if(!shelfLife.has(id))shelfLife.set(id,[])
   shelfLife.get(id).push(kind)
- }else openLife[side+1].push(kind)
+ }else if(kind!=='seaotter')openLife[side+1].push(kind)
 }
 function onLedge(side,m,t,width,X,top,front){
  const life=shelfLife.get(m*3+side)
@@ -100,5 +100,5 @@ function populateExpansion(side,t){
  }
 }
 function rootedKind(kind){
- return newSites[kind]?.[2]==='root'||['kelp','grass','coral','lace','plumose'].includes(kind)
+ return kind==='bamboo'||newSites[kind]?.[2]==='root'||['kelp','grass','coral','lace','plumose'].includes(kind)
 }

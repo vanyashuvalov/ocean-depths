@@ -1,5 +1,6 @@
 // Remote iNaturalist photos for the local atlas. Keep each credit with its source and licence.
 const photos={
+ bathyPlate:['https://upload.wikimedia.org/wikipedia/commons/c/c2/Benthoctopus_sp_1.jpg','NOAA / MBARI','pd'],
  epiPlate:['https://upload.wikimedia.org/wikipedia/commons/c/ce/MBNMS_-_kelp_forest_%2828127778655%29.jpg','Chad King / NOAA','pd'],
  mesoPlate:['https://upload.wikimedia.org/wikipedia/commons/7/70/Histioteuthis_NOAA.jpg','L. Madin / NOAA','pd'],
  star:["https://inaturalist-open-data.s3.amazonaws.com/photos/127624366/medium.jpeg", "© passiflora4", "cc-by-nc"],

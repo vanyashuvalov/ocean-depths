@@ -63,13 +63,13 @@ function observe(view,hunters,stroke){
   if(o.kind==='octopus'){
    if(stroke&&clock-camouflage>4&&stroke(x,o.y,.27*o.size))camouflage=clock
    const age=clock-camouflage
-   o.reaction=(1-exp(-5*age))*exp(-.73*age)
+   o.reaction=max(o.cryptic||0,(1-exp(-5*age))*exp(-.73*age))
    continue
   }
   if(!o.schoolId||!agile.has(o.kind))continue
   const f=flights.get(o.schoolId)
   if(f&&clock-f.start<f.rest)continue
-  const predator=hunters.some(h=>hunting(o,h))
+  const predator=!o.choreographed&&hunters.some(h=>hunting(o,h))
   if(predator){startle(o,view,true);continue}
   if(!stroke)continue
   const score=stroke(x,o.y,clamp(.35*o.size+ppm*.07,17,69))

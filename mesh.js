@@ -91,6 +91,8 @@ function compactMesh(kind,pixelsPerMetre){
 function modelData(kind,compact=false){
  const m=meshBuilder(compact)
  if(kind.endsWith('Plate'))buildPlate(m,kind)
+ else if(familyOf[kind]===13)buildMidnight(m,kind)
+ else if(familyOf[kind]===14)buildSeafloor(m,kind)
  else if(familyOf[kind]===10)buildShoals(m,kind)
  else if(familyOf[kind]===11)buildShelf(m,kind)
  else if(familyOf[kind]===12)buildPelagia(m,kind)
@@ -119,7 +121,7 @@ function buildPlate(m,kind){
  }
  m.grid(64,1,(u,v)=>edge(u,.035,-.029+.041*v),'#46616a')
  m.grid(64,4,(u,v)=>edge(u,.035-.009*v,.012+.007*sin(v*PI/2)),'#9daea7')
- m.grid(64,1,(u,v)=>edge(u,.026,.019).map((x,i)=>i===2?x:x*v),'#153234',kind==='epiPlate'?1:2)
+ m.grid(64,1,(u,v)=>edge(u,.026,.019).map((x,i)=>i===2?x:x*v),'#153234',zoneStops.findIndex(([,id])=>kind===id)+1)
  for(const side of [-1,1]){
   for(const end of [-1,1])m.ball([side*.443,end*.112,.019],[.014,.014,.009],'#b3ada0',0)
   m.tube(10,8,u=>[side*.33*(1-u),-.15-u*.19,0],.005,'#769198',0)

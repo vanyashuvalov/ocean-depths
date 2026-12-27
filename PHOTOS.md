@@ -1,8 +1,10 @@
 # Фотографии
 
-Авторы, лицензии и источники для 50 дополнительных видов приведены в разделах [рыбы](shoals.md), [донные беспозвоночные](shelf.md) и [обитатели толщи воды и хрящевые рыбы](pelagia.md).
+Авторы, лицензии и источники для 72 дополнительных видов приведены в разделах [рыбы](shoals.md), [донные беспозвоночные](shelf.md), [обитатели толщи воды и хрящевые рыбы](pelagia.md), [глубоководные виды](midnight.md) и [обитатели склона](seafloor.md).
 
 ## Зоны океана
+
+- [Осьминог на подводной горе Дэвидсон, 1461 м](https://commons.wikimedia.org/wiki/File:Benthoctopus_sp_1.jpg) · NOAA / MBARI, Public Domain.
 
 - [Подводный лес, залив Монтерей](https://commons.wikimedia.org/wiki/File:MBNMS_-_kelp_forest_(28127778655).jpg) · Chad King / NOAA · Public Domain
 - [Кальмар рода Histioteuthis](https://commons.wikimedia.org/wiki/File:Histioteuthis_NOAA.jpg) · L. Madin / NOAA, Census of Marine Life, 2006 · Public Domain

@@ -72,11 +72,13 @@ function cliff(t){
    objects.push({kind,x:end*x,y:y+size*offset,z:.071*ppm,size,seed:seed+m,yaw:.22*sin(seed)})
   }
   for(let i=0;i<4;i++){
+   if(m===9&&i===2)continue
    const x=.04+.19*i
    ledge(m<40?'urchin':m<100?'lace':i%2?'plumose':'coral',x,m<40?-.14:.025,i)
   }
   onLedge(-1,m,t,end,u=>end*u,surface,.16*ppm)
   if(m===9){
+   otterForage(t,end,surface)
    for(let i=0;i<11;i++){
     const x=W*(.02+.066*i+.026*sin(4*i))
     const h=H*(.6+.32*sin(i*7.9)),span=min(h,ppm*3.1)
@@ -147,36 +149,14 @@ function flock(kind,m,count,spacing,center,pace){
   animal(kind,W*center+p.x*ppm,Y(m)+p.y*ppm,p.yaw,p.angle,i*1.6+.52*p.stroke,.09+p.z,id,i,time-clock)
  }
 }
-// A small visible part of a dolphin pod circles the shoal. Their staggered
-// dives pass through the school at different times and depths.
-function pod(t){
- if(Y(4)<-H*.5)return
- const w=W/ppm
- for(let i=0;i<3;i++){
-  const a=t*.68+i*2.03
-  const dx=.43*w*cos(a),dz=-.68*sin(a),dy=.84*cos(2*a+.6)
-  const turn=Math.atan2(-dz,-dx)
-  animal('dolphin',W*(.53+.43*sin(a)),Y(4.9)+ppm*(.42*sin(2*a+.6)+.44*(i-1)),
-   turn,Math.atan2(dy*dx,dx*dx+dz*dz),i*3,.68*cos(a)-.43*i,'pod')
- }
- // Anchovies circulate inside the ball. Each follows its own curved path
- // through depth, including during a burst as a dolphin cuts across it.
- for(let i=0;i<38;i++){
-  const time=advance('bait',i,t),r=Math.sqrt((i+3)/41)
-  const a=i*2.39996+time*(.71+.12*sin(i)),b=1.7*a+2.4*i
-  const dx=-.81*r*sin(a),dz=.39*r*cos(a),dy=.184*cos(b)
-  const x=.5*W+ppm*(.16*sin(t*.68)+.81*r*cos(a))
-  const y=Y(4.4)+ppm*(.108*sin(b)+.21*sin(3.3*i)+.08*sin(.8*t+r))
-  animal('anchovy',x,y,Math.atan2(-dz,-dx),Math.atan2(dy*dx,dx*dx+dz*dz),
-   i*2.1,.09+.39*r*sin(a),'bait',i,time-t)
- }
-}
 function offshore(t){
- pod(t)
+ if(Y(4.4)>-.65*H)huntPod(t)
+ if(abs(Y(29)-.5*H)<H)huntThresher(t)
+ if(abs(Y(232)-.5*H)<H)huntSquid(t)
  const width=W/ppm
- for(const [m,k,x,pace] of [[15,'purple',.32,.16],[20,'purple',.68,.17],[29,'thresher',.48,.36],
+ for(const [m,k,x,pace] of [[15,'purple',.32,.16],[20,'purple',.68,.17],
   [51,'salmon',.49,.53],[77,'lion',.53,.43],[103,'moon',.32,.18],[106,'moon',.65,.16],
-  [157,'mola',.52,.29],[187,'egg',.31,.17],[198,'egg',.7,.16],[232,'shark',.52,.34],
+  [157,'mola',.52,.29],[187,'egg',.31,.17],[198,'egg',.7,.16],
   [266,'squid',.58,.24],[292,'squid',.35,.22],[333,'squid',.63,.22],[362,'viper',.48,.25],
   [383,'comb',.41,.16],[403,'comb',.68,.18],[426,'viper',.6,.24],[451,'crown',.45,.14],
   [478,'viper',.52,.21],[499,'siphon',.42,.15]]){
@@ -184,12 +164,11 @@ function offshore(t){
   if(y< -H||y>H*1.45)continue
   const drift=['moon','egg','purple','squid','comb','crown','siphon'].includes(k)
   const p=cruise(t,pace,m,width*(drift?.105:.29),drift?.083:.28)
-  if(k==='shark')fish(k,x*W+p.x*ppm,y+p.y*ppm,3.2*t,p.angle,p.yaw,null,p.z)
-  else animal(k,x*W+p.x*ppm,y+p.y*ppm,drift?.39*sin(t*.43):p.yaw,drift?.18*sin(t*.54+m):p.angle,m+.61*p.stroke,.12+p.z)
+  animal(k,x*W+p.x*ppm,y+p.y*ppm,drift?.39*sin(t*.43):p.yaw,drift?.18*sin(t*.54+m):p.angle,m+.61*p.stroke,.12+p.z)
  }
- for(const a of [['anchovy',30,22,.16,.55,.54],['mackerel',54,10,.39,.52,.46],
+ for(const a of [['mackerel',54,10,.39,.52,.46],
   ['market',78,12,.29,.51,.58],['tuna',130,3,.97,.51,.65],['market',162,9,.27,.64,.42],
-  ['market',231,13,.32,.53,.44],['krill',311,29,.079,.5,.22],['lantern',359,16,.17,.52,.49],
+  ['krill',311,29,.079,.5,.22],['lantern',359,16,.17,.52,.49],
   ['lantern',421,21,.17,.53,.42],['lantern',481,17,.16,.55,.32]])flock(...a)
 }
 
@@ -204,8 +183,9 @@ function assemble(dt,point){
   // No left-hand habitat reaches beyond the far edge of the centre.
   if(id===-1&&across>.22)return
   objects=[]
-  populate()
-  populateExpansion(id,clock)
+  // Do not simulate the entire shelf on a kilometre-deep dive.
+  if(d<640){populate();populateExpansion(id,clock)}
+  if(d>390)deepWater(id,clock)
   for(const o of objects){
    o.x+=offset
    if(food[o.kind])hunters.push(o)
@@ -216,16 +196,17 @@ function assemble(dt,point){
   coast(W,H,ppm,Y,habitat,clock)
   inhabitants(dt)
   encounters(clock)
-  const width=clamp(W*.174,158,248)
-  for(const m of [0,200]){
-   const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):0)
-   if(y<-.5*width||y>H+.65*width)continue
-   objects.push({kind:m?'mesoPlate':'epiPlate',size:width,x:width*.52+min(96,W*.21),
-    y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
-  }
  })
  area(-1,()=>cliff(clock))
  area(1,()=>offshore(clock))
+ // The markers live on the canyon line, independently of the upper fauna.
+ const width=clamp(W*.174,158,248)
+ for(const [m,kind] of zoneStops){
+   const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):0)
+   if(y<-.5*width||y>H+.65*width)continue
+   view.push({kind,size:width,x:width*.52+min(96,W*.21)-across*W*sectorWidth,
+    y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
+ }
  observe(view,hunters,passingStroke(point,dt))
  objects=[]
  for(const o of view){

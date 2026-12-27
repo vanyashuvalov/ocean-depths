@@ -26,6 +26,17 @@ function water(gl){
  ${torchLight}
  ${waterMist}
  void main(){
+  // The same drifting particles stay in place across the daylight cutoff.
+  vec2 flow=uv*abs(torch.zw)+vec2(.017*t+offset*.35,d*.017);
+  float density=.6*n(flow*3.4)+.28*n(flow*8.1-t*.024)+.12*n(flow*21.);
+  vec3 mist=backscatter(uv,d,t,3.5)*(.67+.66*density);
+  float grain=(hash(gl_FragCoord.xy)-.5)*.009;
+  // At depth the only illumination comes from the moving lamp. Skip
+  // all the expensive surface waves and daylight caustics in black water.
+  if(d>=505.){
+   gl_FragColor=vec4(mist+grain,1.);
+   return;
+  }
   float y=uv.y,x=uv.x-.36;
   float h=y;
   float a=(x+offset*.23-.17*y)/(y+.32);
@@ -62,9 +73,6 @@ function water(gl){
    col+=vec3(1.,.93,.74)*exp(-100.*x*x-16.*surf)*(.55+v);
    col-=vec3(.025,.135,.14)*smoothstep(.32,.73,v)*(1.-smoothstep(.02,.22,surf));
   }
-  // Overlapping layers of suspended material travel with the current.
-  vec2 flow=uv*abs(torch.zw)+vec2(.017*t+offset*.35,d*.017);
-  float density=.6*n(flow*3.4)+.28*n(flow*8.1-t*.024)+.12*n(flow*21.);
   float hazeLight=light*(.54+.75*haze);
   col=mix(col,vec3(.055,.45,.44)+vec3(.62,.57,.43)*hazeLight,
           (.085+.28*density)*exp(-.35*y));
@@ -78,10 +86,7 @@ function water(gl){
   col*=mix(vec3(.82,1.06,.84),vec3(1.),smoothstep(-1.,0.,offset));
   col*=mix(vec3(1.),vec3(.74,.91,1.12),smoothstep(0.,1.,offset));
   col*=daylight(d);
-  // Backscatter remains visible even when the beam points into open water.
-
-  col+=backscatter(uv,d,t,3.5)*(.67+.66*density);
-  gl_FragColor=vec4(col+(hash(gl_FragCoord.xy)-.5)*.009,1.);
+  gl_FragColor=vec4(col+mist+grain,1.);
  }`)
  gl.linkProgram(program);gl.useProgram(program)
  const buffer=gl.createBuffer()
@@ -123,6 +128,7 @@ uniform vec4 torch;
 // Model the 1% light level at 40 m. Exposure compresses the irradiance
 // range for a display, without lifting the torch or reflective lettering.
 vec3 daylight(float d){
+ if(d>=1000.)return vec3(0.);
  float irradiance=exp(-.11512925*d);
  return pow(irradiance,.16)*exp(-vec3(.024,.005,0.)*d);
 }

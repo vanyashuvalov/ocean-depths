@@ -4,7 +4,15 @@ const {sin,cos,PI,exp,abs,min,max}=Math
 let W,H,ppm,d=0,travel=0,targets=[],mouse=null,clock=0,previous=-1
 // Give shallow habitats more scrolling room. The metre reading and all
 // encounter positions are inverse mappings of the same route.
-const stops=[[0,0],[12,.74],[40,1.52],[100,2.85],[200,4.85],[300,6.85],[400,8.85],[500,10.85]]
+const stops=[[0,0],[12,.74],[40,1.52],[100,2.85],[200,4.85],[300,6.85],[400,8.85],[500,10.85],
+ [610,12.45],[1000,16.35],[2000,24.35]]
+// The last metre belongs at the centre of the visible viewport, including
+// on iOS, where the drawing buffer extends under both browser bars.
+const maxDepth=stops.at(-1)[0],routeSpan=stops.at(-1)[1]-.38
+function progressAt(m){
+ const pos=convert(m,0)
+ return (pos-min(.38,pos*.55/1.55))/routeSpan
+}
 function convert(value,k){
  const i=stops.findIndex(pair=>pair[k]>=value)
  if(i===0)return 0
@@ -13,7 +21,7 @@ function convert(value,k){
 }
 const Y=m=>bleed+(bleed?viewHeight:H)*(.12+convert(m,0)-travel)
 // On iOS the large canvas extends below the visible scroll viewport.
-let routeLength=1
+let routeLength=1,routeNote=null
 const stage=$('main')
 let restoredScroll=-1,bleed=0,viewHeight=0,followByScript=false
 function alignStage(){
@@ -41,7 +49,10 @@ function resize(){
  if(W===width&&H===height&&canvas.width===Math.round(width*scale)&&canvas.height===Math.round(height*scale))return
  W=width;H=height
  if(resized){
-  scrollTo(0,travel/10.47*routeLength)
+  // A rotation interrupts native smooth scrolling. A selected map stop
+  // remains the destination until the visitor takes over navigation.
+  const progress=routeNote?progressAt(routeNote[1]):travel/routeSpan
+  scrollTo(0,progress*routeLength)
   restoredScroll=scrollY
   touchLight=null
  }
@@ -55,13 +66,13 @@ if(typeof ResizeObserver!=='undefined'){
 }
 const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
 function ui(){
- const stride=d<12?1:d<42?2:5
+ const stride=d<12?1:d<42?2:d<505?5:10
  const reading=Math.round(d)+' м'
  if(depthButton.textContent!==reading)depthButton.textContent=reading
  depthButton.style.top=(Y(d)-bleed)+'px'
  ticks.forEach((el,i)=>{
   const m=(Math.floor(d/stride)+i-13)*stride
-  const visible=m>=0&&m<=500&&abs(Y(m)-Y(d))>23
+  const visible=m>=0&&m<=maxDepth&&abs(Y(m)-Y(d))>23
   el.style.visibility=visible?'visible':'hidden'
   if(!visible)return
   el.style.top=(Y(m)-bleed)+'px'
@@ -107,6 +118,7 @@ grip.onlostpointercapture=()=>{if(!closing)resetPull()}
 // The Pacific sardine is covered by its species article. The hydrocoral
 // has no dedicated English page, so link to the genus listing the species.
 function wikiTitle(kind,latin){
+ if(deepSites[kind])return deepSites[kind][4]
  if(newSites[kind])return newSites[kind][4]
  return ({dolphin:'Pacific_white-sided_dolphin',bluefish:'Blue_rockfish',thresher:'Common_thresher',
   lantern:'Northern_lampfish',viper:'Pacific_viperfish',wolfeel:'Wolf_eel',sheephead:'California_sheephead',
@@ -250,6 +262,7 @@ let gesture,holdTimer,pressPoint
 const hint=$('#hint')
 canvas.onpointerdown=e=>{
  if(e.isPrimary===false||e.button>0)return
+ routeNote=null
  const x=e.clientX,y=e.clientY+bleed
  const touch=e.pointerType==='touch'
  if(touch){
@@ -318,6 +331,7 @@ canvas.onclick=()=>{
  if(key)show(key);else closeCard()
 }
 canvas.addEventListener('wheel',e=>{
+ routeNote=null
  if(e.ctrlKey||(!e.shiftKey&&abs(e.deltaX)<=abs(e.deltaY)))return
  e.preventDefault()
  const dx=e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX
@@ -325,6 +339,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false})
 addEventListener('keydown',e=>{
  if(e.altKey||e.metaKey||e.ctrlKey||chart.open)return
+ if(['PageUp','PageDown','Home','End','ArrowUp','ArrowDown',' '].includes(e.key))routeNote=null
  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
   e.preventDefault()
   if(!e.repeat)moveSide(e.key==='ArrowLeft'?-1:1)
@@ -384,7 +399,7 @@ function inhabitants(dt){
  // A lingcod holds a rocky ambush site. Brief lunges interrupt long rests.
  const lunge=exp(-(((t%15)-7)**2)/.32)
  fish('lingcod',W*.735-.24*ppm*lunge,Y(43)-ppm*(.105+.025*sin(t)+.12*lunge),t*1.2+3*lunge,.05,-.17)
- creature('octopus',W*.29+ppm*.045*sin(.43*t),Y(73)-ppm*.146)
+ if(abs(Y(73)-.5*H)<H)octopusDen(t)
  fish('rockfish',W*.65+ppm*.09*sin(.56*t),Y(108)+.08*ppm*cos(.8*t),t*2.5,-.06+.05*sin(t),-.27+.24*sin(.7*t))
  for(const depth of [153,269])hakeSchool(depth,t)
  const s=patrol(t,0,w)
@@ -413,7 +428,7 @@ function label(group,pointer){
  for(const o of group){
   const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
   const rooted=rootedKind(kind)
-  const above=rooted?1:({epiPlate:.36,mesoPlate:.5,ray:.46,mola:.69,octopus:.28,egg:.21,nettle:.54,moon:.51,
+  const above=rooted?1:({epiPlate:.36,mesoPlate:.5,bathyPlate:.5,ray:.46,mola:.69,octopus:.32,brooder:.61,seaotter:.52,seadevil:.69,kingcrab:.46,tanner:.42,phantom:.48,bigred:.49,egg:.21,nettle:.54,moon:.51,
     crown:1.12,purple:.43,squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
   left=min(left,x);right=max(right,x)
   top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted?0:size*above))
@@ -449,7 +464,7 @@ function dive(target,dt,instant){
 }
 function frame(ms){
  const t=ms/1000,dt=min(.075,t-lastFrame);lastFrame=t;clock+=dt
- const target=clamp(scrollY/routeLength,0,1)*10.47
+ const target=clamp(scrollY/routeLength,0,1)*routeSpan
  dive(target,dt,previous<0||reducedMotion.matches)
  d=convert(travel+min(.38,travel*.55),1)
  if(previous!==d){ui();previous=d}
@@ -472,8 +487,8 @@ function frame(ms){
  // Warm one visible thumbnail at a time instead of fetching the whole atlas.
  if(typeof Image!=='undefined'&&t>nextPhoto&&card.hidden&&abs(diveSpeed)<.45){
   nextPhoto=t+.9
-  const candidate=targets.filter(o=>!previews.has(o.kind))
-   .sort((a,b)=>abs(a.y-H/2)-abs(b.y-H/2))[0]
+  const candidate=objects.find(o=>zones[o.kind]&&visible.has(o.kind)&&!previews.has(o.kind))||
+   targets.filter(o=>!previews.has(o.kind)).sort((a,b)=>abs(a.y-H/2)-abs(b.y-H/2))[0]
   if(candidate){previews.add(candidate.kind);loadPhoto(candidate.kind,true,'low')}
  }
  for(const [kind,b] of Object.entries(buttons))if(b.hidden===visible.has(kind))b.hidden=!b.hidden

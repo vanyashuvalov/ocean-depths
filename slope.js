@@ -116,11 +116,12 @@ function coast(W,H,ppm,Y,place,t=0){
   if(stones.length){
    const kind=depth===12?'redcrab':'crab',size=ppm*catalog[kind][2]
    const ground=crabRidge(depth,w,h,size,stones)
-   const dx=w*.5+crabWalk(t,depth)*(w*.5-Math.min(.18*w,1.12*size))
-   const foot=.72*size,left=ground(dx-foot),rightFoot=ground(dx+foot)
-   const tilt=Math.atan2(rightFoot-left,2*foot)
-   place({kind,x:X(1)+dx,y:y+(left+rightFoot+2*ground(dx))*.25+.045*size,
-    z:z+.205*w,size,seed:dx/size,roll:max(-.52,min(.52,tilt)),yaw:.12*sin(t*.8+depth)})
+   for(const [dx,yaw,reaction] of ridgeResidents(depth,t,w,size)){
+    const foot=.72*size,left=ground(dx-foot),rightFoot=ground(dx+foot)
+    const tilt=Math.atan2(rightFoot-left,2*foot)
+    place({kind,x:X(1)+dx,y:y+(left+rightFoot+2*ground(dx))*.25+.045*size,
+     z:z+.205*w,size,seed:dx/size,roll:max(-.52,min(.52,tilt)),yaw,reaction})
+   }
   }
   if(depth<100){
    // The pink hydrocoral is restricted to the cold, shallow rocky shelf.
