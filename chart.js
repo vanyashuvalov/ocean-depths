@@ -1,7 +1,7 @@
 // Each shortcut goes to a real encounter in the continuous scene. Metres
 // use the same nonlinear depth conversion as the ruler, including its lead-in.
 const chart=$('#chart'),depthButton=$('#depth')
-const regions=['Скалы','Каньон','Открытая вода']
+const regions=['Слева','По центру','Справа']
 const routes=[
  ['Калан',3,'seaotter','Понаблюдайте за каланом. За чем он ныряет и как несёт добычу?'],
  ['Сардины',3,'shoal','Быстро проведите по краю стаи. Первые сардины ускорятся, за ними потянутся соседи.'],
@@ -32,7 +32,33 @@ const routes=[
  ['Фантом',1670,'phantom','Проследите за лентами под куполом. Это четыре ротовые лопасти медузы.'],
  ['Червь-пузырёк',1870,'balloon','Рассмотрите полупрозрачное тело червя. Его длина всего 3,4 см.'],
  ['Морские свинки',1920,'seaPig','Проследите за ножками голотурий, пока они перебирают осадок.'],
- ['Красная медуза',2000,'bigred','У этой медузы нет длинных щупалец. Посмотрите, что видно под куполом.']
+ ['Красная медуза',2000,'bigred','У этой медузы нет длинных щупалец. Посмотрите, что видно под куполом.'],
+ ['Удильщик',2340,'seadevil','Понаблюдайте за приманкой перевёрнутого удильщика.','whiplash',0],
+ ['Курильщик',2500,'smoker','Восточно-Тихоокеанское поднятие. Нажмите на минеральную трубу, чтобы узнать, откуда берётся чёрное облако.','smoker',0],
+ ['Скелет кита',2891,'whaleFall','Каньон Монтерей. Рассмотрите красные пучки на костях кита.','whaleFall',0],
+ ['Тренога',3050,'tripod','Найдите три длинных луча плавников, на которых рыба стоит над илом.','tripod',0],
+ ['Губка-арфа',3410,'bamboo','Рассмотрите ветви хищной губки. Как она ловит рачков?','harp',0],
+ ['Дамбо',3650,'dumbo','Понаблюдайте за парой плавников на мантии осьминога.','dumbo',0],
+ ['Магнапинна',3950,'jet','Проследите за нитями, свисающими с рук кальмара.','bigfin',1],
+ ['Абиссаль',4000,'plate','Абиссопелагиаль. Нажмите на табличку, чтобы узнать о жизни над равнинами.','abyssPlate',0],
+ ['Ящероглав',4300,'eel',null,'lizard',0],
+ ['Голотурия',4750,'firework',null,'pelagothuria',1],
+ ['Психропот',5230,'seaPig',null,'sailPig',0],
+ ['Долгохвост',5650,'eel',null,'abyssRat',0],
+ ['Гадаль',6000,'plate','Входим в зону глубоководных желобов.','hadalPlate',0],
+ ['Бокоплав',6200,'amphipod','Жёлоб Кермадек. Сравните гигантского рачка с масштабной линейкой.','alicella',1],
+ ['Морской слизень',7400,'snail','Марианский жёлоб. Посмотрите, как работают большие грудные плавники.','marianaFish',-1],
+ ['Рекорд рыб',8336,'snail','Жёлоб Идзу–Огасавара. Глубже этой отметки рыбу в природе пока не снимали.','hadalFish',0],
+ ['Хищный рачок',8740,'amphipod',null,'princaxelia',1],
+ ['Эльпидии',9330,'seaPig',null,'elpidia',-1],
+ ['Полип',9463,'anemone',null,'trenchAnemone',-1],
+ ['Трубчатые черви',9532,'bamboo','Курило-Камчатский жёлоб. Эти животные получают питание от бактерий.','seepWorm',0],
+ ['Станция',9700,'lander','Как станция вернётся на корабль? Нажмите на раму с приборами.','lander',1],
+ ['Голотурия',10812,'seaPig',null,'trenchCucumber',1],
+ ['Бокоплавы',10897,'amphipod','Бездна Челленджера. Длина каждого бокоплава на экране соответствует трём сантиметрам.','hirondellea',-1],
+ ['Полихеты',10901,'chain',null,'trenchWorm',1],
+ ['«Триест»',10935,'trieste','Историческая реконструкция. Нажмите на батискаф, чтобы узнать о первом спуске.','trieste',0],
+ ['Дно океана',10935,'plate','Нажмите на табличку, чтобы узнать о глубине и рассмотреть пробу воды.','bottomPlate',0]
 ]
 // Hand-drawn silhouettes stay readable without loading the atlas photographs.
 const shapes={
@@ -65,6 +91,25 @@ const shapes={
  chain:'M8 11Q4 20 12 24Q2 22 8 11M14 8Q7 14 16 23Q25 14 14 8M22 6Q16 12 24 21Q33 12 22 6M31 4Q25 10 33 20Q41 10 31 4M40 6Q33 11 42 21Q50 12 40 6M49 8Q43 14 51 24Q60 15 49 8M56 16Q75 31 69 12Q76 35 53 18',
  viper:'M2 11L11 14 12 10Q18 5 28 11Q43 5 56 6Q41 7 35 13L62 17 71 12 69 24 62 19 36 19Q18 27 8 24L3 16 13 20Z M17 12a2 2 0 1 0 .1 0'
 }
+// Older stops were written in three-column order. Resolve their area
+// before ordering all the field sites by depth.
+routes.forEach((route,i)=>route[5]??=i%3-1)
+routes.push(['Архитеутис',900,'jet','Острова Огасавара. Посмотрите, насколько длиннее рук два ловчих щупальца.','architeuthis',1])
+const microRoute=['Микроскоп',scopeDepth,'microbe','Проба воды у дна Марианского жёлоба. Нажмите на клетку.','microbe',0]
+routes.push(microRoute)
+routes.sort((a,b)=>a[1]-b[1])
+const areaAt=i=>routes[i][5]
+Object.assign(shapes,{
+ microbe:'M7 17L23 5C29 1 36 8 30 14L14 26C7 30 2 21 7 17ZM31 9Q45 3 55 13L68 16 56 16Q44 6 31 11ZM32 13Q44 10 49 21L63 28 48 24Q39 13 32 15Z',
+ smoker:'M8 30L12 24 19 22 19 13 23 12 25 22 29 19 30 8 37 8 40 22 44 21 45 14 49 13 51 23 61 28 66 30Z M31 6Q22 0 30 1Q36 -2 44 3Q35 2 36 6Z',
+ whaleFall:'M2 21L15 10 24 12 28 16 30 12 63 12 72 10 66 15 60 16 56 22 54 16 50 17 49 24 47 16 44 17 42 26 40 16 37 17 34 26 33 17 27 19 20 17 6 24 22 21 19 24H3L5 21Z',
+ tripod:'M8 11Q19 5 34 9L59 11 68 6 67 15 59 13 39 12 60 30 34 13 26 15 32 30 23 15 14 30 19 15Q9 15 8 11',
+ dumbo:'M23 14Q4 -1 14 14L20 20 9 26Q19 29 24 25Q29 31 35 26Q41 32 46 26L61 28 51 19Q66 0 50 11L48 14C46 -3 26 -3 23 14',
+ snail:'M6 14Q5 1 24 4Q34 4 39 13Q49 21 69 11Q60 23 34 21Q22 35 15 19Q7 19 6 14M12 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+ amphipod:'M8 18L0 4 14 14Q27 -2 46 6Q62 10 55 25L67 23 57 29 48 26Q53 16 38 18L45 29 36 20 34 28 31 20 26 30 27 19 20 26 21 20 12 24 16 18Z',
+ lander:'M12 28L21 13 23 13 16 28M19 29L24 14H48L55 29H51L46 17H26L23 29ZM16 11a6 6 0 1 1 12 0a6 6 0 1 1 -12 0M29 9a6 6 0 1 1 12 0a6 6 0 1 1 -12 0M42 11a6 6 0 1 1 12 0a6 6 0 1 1 -12 0M31 19H41V26H31Z',
+ trieste:'M5 10H28V3H40V10H62C72 10 72 22 62 22H46V26H38A7 7 0 0 1 24 26H19V22H6Q-2 16 5 10'
+})
 let noteTimer,tracking,guideTarget,guideUntil=0
 const focusSpecies={wrasse:'sheephead',shoal:'sardine',eel:'wolfeel',anemone:'plumose',lion:'lion',
  shrimp:'prawn',helmet:'crown',chain:'siphon'}
@@ -81,11 +126,13 @@ function guidedLight(){
  let x=0,y=0,n=0,closest=Infinity
  for(const o of objects){
   if(o.kind!==kind)continue
-  const px=o.x+o.z*pan,py=boundY(o)-(rootedKind(kind)&&kind!=='kelp'?o.size*.55:0)
+  const px=o.x+o.z*pan,py=boundY(o)-(o.focusY!=null?o.size*o.focusY:rootedKind(kind)&&kind!=='kelp'?o.size*.55:0)
   if(px<0||px>W||py<bleed||py>bleed+viewHeight)continue
   if(o.schoolId){x+=px;y+=py;n++;guideTarget=o}
   else if(abs(py-center)<closest){guideTarget=o;x=px;y=py;n=1;closest=abs(py-center)}
  }
+ // The terminal sign is retroreflective. Leave the ship in the light.
+ if(kind==='bottomPlate'&&n)return [W*.53,center]
  return n?[x/n,y/n]:null
 }
 function notice(text,duration){
@@ -102,12 +149,13 @@ function updateGuide(){
  }
 }
 const sites=$('#sites')
-for(const region of regions){
- const label=document.createElement('b')
- label.textContent=region;sites.append(label)
-}
+const sectionsOnMap=new Map([[3,'Залив Монтерей и шельф'],[650,'Тихий океан · толща воды'],[2340,'Склоны и подводные хребты'],[4000,'Абиссальные равнины'],[6000,'Глубоководные желоба'],[10812,'Бездна Челленджера']])
 const stopsOnMap=routes.map((route,index)=>{
- const [name,m,icon]=route,area=index%3-1
+ const [name,m,icon]=route,area=areaAt(index)
+ if(sectionsOnMap.has(m)&&routes[index-1]?.[1]!==m){
+  const label=document.createElement('b')
+  label.textContent=sectionsOnMap.get(m);sites.append(label)
+ }
  const button=document.createElement('button')
  button.innerHTML='<svg aria-hidden="true" viewBox="0 0 72 32"><path fill-rule="evenodd" d="'+shapes[icon]+'"/></svg>'+name+'<span>'+m+' м</span>'
  button.onclick=()=>visit(area,route)
@@ -122,12 +170,21 @@ function visit(area,route){
  // A long map jump gives the selected photo time to load before a tap.
  if(typeof Image!=='undefined')loadPhoto(kind,true,'low')
  const progress=progressAt(route[1])
- scrollTo({top:routeLength*progress,behavior:reducedMotion.matches?'instant':'smooth'})
+ // A trans-Pacific jump skips thousands of metres of intermediate mesh
+ // uploads. Nearby visits retain natural scrolling. Native swipes are unchanged.
+ const jump=abs(progress*routeSpan-travel)>3.3||route===microRoute||microscope
+ setScope(route===microRoute)
  routeNote=route
+ if(jump){
+  renderer?.prepare?.(route[1])
+  previous=-1;across=destination
+  if(!reducedMotion.matches)canvas.animate?.([{opacity:.12},{opacity:1}],{duration:310,easing:'ease-out'})
+ }
+ scrollTo({top:routeLength*progress,behavior:jump||reducedMotion.matches?'instant':'smooth'})
 }
 // A repeat visitor can look for any species, even one too small to
 // recognize in the water. Retain direct access to each original habitat.
-const atlasStops={...newSites,...deepSites}
+const atlasStops={...newSites,...deepSites,...surveySites}
 for(const [area,depths] of [
  [-1,{sheephead:8,bluefish:4,wolfeel:32,nudibranch:14,crown:496}],
  [0,{star:10,lace:10,grass:10,kelp:5,urchin:12,anemone:12,sardine:3,ray:7,nettle:19,lingcod:43,
@@ -147,7 +204,11 @@ function nearbyModels(m){
  }
  for(const [kind,[,depth]] of Object.entries(atlasStops))add(kind,depth)
  for(const [depth,kind] of zoneStops)add(kind,depth)
- if(m>340)for(const lane of diveLanes)for(const {kind,m} of lane)add(kind,m)
+ if(m>340)for(const lane of [...diveLanes,...profiles]){
+  for(let i=lowerBound(lane,at-2.4);i<lane.length&&lane[i].y<at+2.4;i++)add(lane[i].kind,lane[i].m)
+ }
+ if(m>10500)add('microbe',scopeDepth)
+ if(m>1520)for(const kind of ['silt','stone0','stone1','stone2','stone3','wall'])add(kind,m)
  for(const [kind,depth] of [['market',78],['market',232],['anchovy',4],['stoneShelfL',10],['stoneShelfR',12],['bank',56]])add(kind,depth)
  return [...distance.keys()].sort((a,b)=>distance.get(a)-distance.get(b))
 }
@@ -192,7 +253,7 @@ depthButton.onclick=()=>{
  mouse=touchLight=null
  hint.hidden=true
  routeNote=null
- const closest=routes.reduce((best,row,i)=>i%3===currentArea&&abs(d-row[1])<abs(d-routes[best][1])?i:best,currentArea)
+ const closest=routes.reduce((best,row,i)=>areaAt(i)+1===currentArea&&(best<0||abs(d-row[1])<abs(d-routes[best][1]))?i:best,-1)
  stopsOnMap.forEach((b,i)=>b.setAttribute('aria-current',i===closest&&abs(d-routes[i][1])<9?'location':'false'))
  mapMode(false)
  chart.showModal()

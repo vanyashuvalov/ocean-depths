@@ -27,8 +27,8 @@ const catalog={
 }
 
 // Zone markers describe the water column and share the detail drawer with species.
-// Their ranges extend beyond the 2000 m route. Keep them out of the species count.
-const zoneStops=[[0,'epiPlate'],[200,'mesoPlate'],[1000,'bathyPlate']]
+// The final marker is a geographical destination, not a sixth depth zone.
+const zoneStops=[[0,'epiPlate'],[200,'mesoPlate'],[1000,'bathyPlate'],[4000,'abyssPlate'],[6000,'hadalPlate'],[10935,'bottomPlate']]
 const zones={
  bathyPlate:{
   name:'Батипелагиаль',range:'1000–4000 м',alt:'Донный осьминог и двустворчатый моллюск на подводной горе Дэвидсон, 1461 м',
@@ -36,7 +36,7 @@ const zones={
   facts:[
    ['Жизнь на горе','На снимке с глубины 1461 м осьминог устроился у раковины моллюска. Это склон подводной горы Дэвидсон у берегов Калифорнии.'],
    ['Снег среди вечной ночи','В луче видны взвешенные частицы. Слипшиеся остатки планктона и другой органики опускаются из верхних слоёв и кормят обитателей глубин.'],
-   ['Что дальше?','Наша экспедиция заканчивается на 2000 м. В открытом океане под нами может оставаться ещё несколько километров воды.']
+   ['Что дальше?','На 4 000 м начинается абиссопелагиаль. Подводные равнины местами прерываются глубокими желобами.']
   ]
  },
  epiPlate:{

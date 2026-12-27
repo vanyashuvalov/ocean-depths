@@ -1,6 +1,18 @@
 # Фотографии
 
-Авторы, лицензии и источники для 72 дополнительных видов приведены в разделах [рыбы](shoals.md), [донные беспозвоночные](shelf.md), [обитатели толщи воды и хрящевые рыбы](pelagia.md), [глубоководные виды](midnight.md) и [обитатели склона](seafloor.md).
+Авторы, лицензии и источники для дополнительных обитателей приведены в разделах [рыбы](shoals.md), [донные беспозвоночные](shelf.md), [обитатели толщи воды и хрящевые рыбы](pelagia.md), [глубоководные виды](midnight.md), [обитатели склона](seafloor.md), [обитатели глубин](abyss.md) и [обитатели желобов](trench.md).
+
+## Экспедиции и глубоководные зоны
+
+- [Гигантский кальмар, музейный экземпляр](https://commons.wikimedia.org/wiki/File:Giant_squid_-_Shimane_AQUAS_Aquarium_12.jpg) · Mgiganteus1, Shimane AQUAS, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- [Чёрный курильщик](https://commons.wikimedia.org/wiki/File:BlackSmoker.jpg) · USGS, Public Domain.
+- [Останки кита](https://commons.wikimedia.org/wiki/File:Whale_fall.jpg) · NOAA Undersea Research Program, Public Domain.
+- [Голотурия над конкрециями](https://commons.wikimedia.org/wiki/File:Psychropotes_semperiana.png) · Ifremer, Nautile/Nodinaut, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- [Марианский морской слизень](https://commons.wikimedia.org/wiki/File:Pseudoliparis_swirei.png) · M. E. Gerringer и соавторы, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- [Донная станция](https://commons.wikimedia.org/wiki/File:Lander_mudsrc.jpg) · Hadal Zone, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+- [Электронная микрофотография Anoxybacterium hadale](https://doi.org/10.3389/fmicb.2024.1423245.s001) · J. Cao и соавторы, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Карточка показывает фрагмент рисунка S1 из приложения.
+- [Батискаф «Триест»](https://commons.wikimedia.org/wiki/File:80-G-1041331_%2824978217052%29.jpg) · U.S. Navy, 80-G-1041331, Public Domain.
+- [Западная впадина Бездны Челленджера](https://commons.wikimedia.org/wiki/File:Challenger_Deep_Dive_071222_by_V_Vescovo_in_DSV_Limiting_Factor_-_Southern_Wall_of_Western_Pool.jpg) · Victor Vescovo, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 ## Зоны океана
 

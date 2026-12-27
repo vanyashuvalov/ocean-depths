@@ -45,6 +45,10 @@ function solidRenderer(gl){
  ${pursuitMotion}
  ${midnightMotion}
  ${seafloorMotion}
+ ${abyssMotion}
+ ${trenchMotion}
+ ${relicsMotion}
+ ${giantMotion}
  mat2 camTurn(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  void main(){
   vec3 p=position,n=normal,col=albedo,center=origin.xyz,scale=extent.xyz;
@@ -64,6 +68,15 @@ function solidRenderer(gl){
   else if(family==12.)movePelagia(p,n,col,channel,time,phase);
   else if(family==13.)moveMidnight(p,n,col,channel,time,phase);
   else if(family==14.)moveSeafloor(p,n,col,channel,time,phase);
+  else if(family==15.)moveAbyss(p,n,col,channel,time,phase);
+  else if(family==16.)moveTrench(p,n,col,channel,time,phase);
+  else if(family==17.)moveRelics(p,n,col,channel,time,phase);
+  else if(family==18.)moveGiant(p,channel,time,phase);
+  else if(family==19.&&channel>.5){
+   float w=max(0.,p.x-.49);
+   p.y+=.067*w*sin(4.*time+phase-12.*w);
+   p.z+=.06*w*cos(4.*time+phase-12.*w);
+  }
   if(family==8.&&channel==1.&&reaction>0.)sweepThresher(p,n,reaction);
   if(family==6.&&channel>1.5&&channel<2.5&&reaction>0.){
    // Pivot only the pincers around the basal joint when the crabs meet.
@@ -136,6 +149,7 @@ function solidRenderer(gl){
    }
    col*=1.-.32*shade;
    if(material>7.5)col*=.83+.17*sin(12.*V.x+V.z*3.);
+   if(material>8.5)col*=1.-.78*smoothstep(.055,.79,V.y);
   }
   // Transmitted light is strongest at thin tissue and leaf edges.
   if(family==2.&&material<2.5)col+=C*vec3(.38,.33,.1)*sun*max(0.,-dot(n,l));
@@ -150,6 +164,9 @@ function solidRenderer(gl){
   col+=sun*vec3(.012,.067,.076)*smoothstep(.035,.31,-world.z);
   // Photophores have their own emission even in the absence of a torch.
   if(family==8.&&material>12.5)col+=vec3(.23,.86,.94)*(.75+.2*sin(2.*time+17.*V.x));
+  if(family==15.&&material==6.&&V.x< -1.48)col+=vec3(.34,.83,.72);
+  if(family==19.)col=mix(col,C*(.41+.58*edge),.6);
+  if(family==17.&&material==20.)col+=vec3(.91,1.,.87);
   if(family==13.&&material==20.){
    float glow=.81+.19*sin(2.6*time+V.x*17.);
    col+=glow*vec3(.40,.96,1.);
@@ -163,7 +180,9 @@ function solidRenderer(gl){
    col+=vec3(.16,.81,.78)*pulse*exp(-84.*abs(V.y-.28));
   }
   if(family==7.&&material>.5){
-   vec2 label=vec2(V.x+.5,(V.y/.35+.5+material-1.)/3.);
+   float index=floor(material-.5);
+   vec2 tile=vec2(mod(index,2.),floor(index*.5));
+   vec2 label=(vec2(V.x+.5,V.y/.35+.5)+tile)/vec2(2.,${Math.ceil(zoneStops.length/2)}.);
    float ink=texture2D(enamel,label).a;
    // Keep the retroreflective inscription legible outside the main beam.
    col=mix(col,vec3(.76,.94,.89)*(.87+.13*cone(uv)),ink);
@@ -186,17 +205,19 @@ function solidRenderer(gl){
  })
  let un,sceneTime
  const attrs=['position','normal','albedo','channel'].map(k=>gl.getAttribLocation(program,k))
- // Rasterise the three inscriptions once. Texture unit zero belongs to shadows.
+ // Rasterise the inscriptions once. Texture unit zero belongs to shadows.
  const paint=document.createElement('canvas')
- paint.width=1024;paint.height=360*zoneStops.length
+ // Tile the enamel below 2048px on either axis on older WebGL phones.
+ paint.width=2048;paint.height=360*Math.ceil(zoneStops.length/2)
  const ctx=paint.getContext('2d')
  ctx.textAlign='center';ctx.fillStyle='white'
  for(const [i,[,id]] of zoneStops.entries()){
   const {name,range}=zones[id]
   ctx.font='600 91px system-ui'
-  ctx.fillText(name,512,165+i*360,825)
+  const x=512+i%2*1024,y=Math.floor(i/2)*360
+  ctx.fillText(name,x,y+165,825)
   ctx.font='500 66px system-ui'
-  ctx.fillText(range,512,264+i*360)
+  ctx.fillText(range,x,y+264,825)
  }
  gl.useProgram(program)
  gl.uniform1i(gl.getUniformLocation(program,'enamel'),1)
@@ -233,7 +254,7 @@ function solidRenderer(gl){
   try{
    if(!worker){
     const sources=Array.from(document.scripts,s=>s.src)
-    const scripts=sources.filter(src=>/\/(atlas|slope|arms|pelagic|reef|diversity|swimmers|drift|bottom|offshore|tide|shoals|shelf|pelagia|midnight|seafloor)\.js(\?|$)/.test(src))
+    const scripts=sources.filter(src=>/\/(atlas|slope|arms|pelagic|reef|diversity|swimmers|drift|bottom|offshore|tide|shoals|shelf|pelagia|midnight|seafloor|abyss|trench|relics|abyssal-models)\.js(\?|$)/.test(src))
     worker=new Worker(sources.find(src=>/\/mesh\.js(\?|$)/.test(src)))
     worker.onmessage=({data})=>{
      const {kind,compact}=data
@@ -254,7 +275,7 @@ function solidRenderer(gl){
  const vao=gl.getExtension('OES_vertex_array_object')
  const instancing=vao&&gl.getExtension('ANGLE_instanced_arrays')
  const batches=[],contacts=new Float32Array(40)
- const casters=new Set(['crab','redcrab','star','octopus','lace','coral','brooder','kingcrab','tanner','seaPig','longspine','bamboo'])
+ const casters=new Set(['smoker','trieste','whaleFall','lander','tripod','trenchCucumber','sailPig','elpidia','lizard','crab','redcrab','star','octopus','lace','coral','brooder','kingcrab','tanner','seaPig','longspine','bamboo'])
  // Only the instanced VAO enables divisors. It cannot change the state
  // used by fish, the water, or an individual specimen on the next pass.
  function instanceLayout(m){
@@ -462,7 +483,7 @@ function insideSchool(group,x,y,pan){
 }
 // Sample only visible surfaces around the pointer. The nearest silhouette
 // wins across gaps, with extra reach for thin fronds and branching colonies.
-const fineShapes=new Set(['seaPig','balloon','barreleye','bamboo','longdragon','firework','phantom','seadevil','whip','seapen','basket','gooseberry','girdle','squat','dollar','kelp','grass','lace','coral','plumose','siphon','nettle','egg','krill','lantern','nudibranch','purple'])
+const fineShapes=new Set(['trenchWorm','hirondellea','hadalFish','elpidia','tripod','princaxelia','harp','seepWorm','bigfin','whiplash','architeuthis','whaleFall','seaPig','balloon','barreleye','bamboo','longdragon','firework','phantom','seadevil','whip','seapen','basket','gooseberry','girdle','squat','dollar','kelp','grass','lace','coral','plumose','siphon','nettle','egg','krill','lantern','nudibranch','purple'])
 function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
  let best=Infinity,id=0
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -478,7 +499,7 @@ function nearbyId(pixels,w,h,cx,cy,kinds,previous,touch){
 }
 // Conservative world bounds include swimming, swaying and all rotations.
 // Camera culling must never remove an offscreen shadow caster from the light pass.
-const radii={crab:1.35,redcrab:1.28,prawn:1.32,whip:1.35,seapen:1.3,glass:1.29,squat:1.12,solmissus:1.35,ray:1.07,
+const radii={microbe:1.65,smoker:1.24,lander:1.24,whiplash:1.91,tripod:1.25,harp:1.22,abyssPlate:1.65,hadalPlate:1.65,bottomPlate:1.65,crab:1.35,redcrab:1.28,prawn:1.32,whip:1.35,seapen:1.3,glass:1.29,squat:1.12,solmissus:1.35,ray:1.07,
  salmon:.74,tuna:.74,barracuda:.74,leopard:.74,seal:.76,lion:.76,octopus:.75,epiPlate:1.65,mesoPlate:1.65,bathyPlate:1.65,
  bigred:1.55,firework:1.55,phantom:7,vampire:1.75,sevenarm:1.55,balloon:1.5,
  seaotter:.82,dalls:.77,elephant:.75,white:.75,sevengill:.75,dogfish:.75,horn:.8,bigskate:.82,angel:.8,electric:.78,atolla:5.5,gooseberry:5.5,silky:3,dolphin:.73,thresher:.73,sheephead:.75,wolfeel:.75,bluefish:.73,lantern:.73,viper:.73,crown:1.52,purple:2.8,nettle:4,egg:3,moon:2,comb:2,siphon:5,squid:3,grass:1.3,coral:1.2,lace:1.2,
@@ -501,6 +522,9 @@ function drawRadius(o){
 // shaders. A tall stipe, for example, never fills its bounding sphere.
 // Keep the original conservative radius for unmeasured species.
 const envelopes={
+ silt:[0,.47,-.1,.56,.82,.64],trieste:[0,-.24,0,.52,.25,.14],
+ lander:[0,-.5,0,.46,.53,.37],whaleFall:[0,-.09,0,.52,.11,.23],
+ smoker:[0,-.45,0,.53,.61,.4],architeuthis:[0,0,0,.54,.21,.16],
  kelp:[0,-.49,0,.22,.52,.19],lace:[.05,-.47,.03,.7,.52,.17],
  coral:[.075,-.5,0,.63,.54,.14],grass:[0,-.5,0,.63,.54,.61],
  plumose:[0,-.48,0,.48,.58,.49],octopus:[0,0,0,.55,.25,.29],
@@ -590,6 +614,18 @@ function inkPlume(gl){
     mix(hash(i+vec2(0,1)),hash(i+1.),s.x),s.y);
  }
  void main(){
+  // The mineral plume shares the small, depth-tested ink quad. Flow
+  // expands upward from the rim and dissipates into the surrounding water.
+  if(life.y<0.){
+   float t=life.x,h=.5+.5*p.y;
+   vec2 uv=vec2(p.x*4.,h*7.-t*1.23);
+   float w=noise(uv*.63)+.45*noise(uv*2.7)+.18*noise(uv*6.);
+   float dx=p.x-.21*h*sin(h*5.-t*.45)-.35*h*(w-.77);
+   float edge=(.04+h*(.53+.21*w));
+   float weight=(1.-smoothstep(edge*.28,edge,abs(dx)))*(1.-smoothstep(.32,1.,h));
+   gl_FragColor=vec4(mix(vec3(.12,.17,.2),vec3(.008,.009,.016),clamp(w,0.,1.))*-life.y,weight*.97);
+   return;
+  }
   float t=life.x;
   vec2 v=p*3.+life.y;
   v+=vec2(noise(v+t),noise(v-t))*1.35+vec2(.72,-.91)*t;
@@ -684,13 +720,14 @@ function oceanRenderer(canvas){
     ink(o,w,h,pan,range)
    }
    gl.depthMask(true);gl.depthFunc(gl.LESS)
-   snow(t,travel,pan,canvas.width/w,frame.spot,depth,frame)
+   if(!microscope)snow(t,travel,pan,canvas.width/w,frame.spot,depth,frame)
   }
  }
  let hoverId=0,hoverKind,sampled=-1,outline=null
  const sample=new Uint8Array(59*59*4)
  let specimens=[],schools
  return {
+  prepare:solid.prepare,
   draw(frame){
    current=frame
    specimens=[null];schools=new Map()

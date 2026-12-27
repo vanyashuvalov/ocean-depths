@@ -43,11 +43,13 @@ function buildReef(m,kind){
    const curve=(rand()-.5)*.063
    const axis=u=>{const p=mix(base,tip,u);p[0]+=curve*sin(u*PI);return p}
    const tone=tint('#e44778','#ff956f',rand())
-   m.tube(5,7,axis,u=>r*(1.12-.29*u),u=>tint('#ca2f67',tone,u),7)
+   // At phone scale the last forks are only a few pixels long. Keep
+   // every tip, with fewer samples along these nearly straight branches.
+   m.tube(m.compact&&level<2?3:5,7,axis,u=>r*(1.12-.29*u),u=>tint('#ca2f67',tone,u),7)
    m.ball(tip,[r,r*1.2,r],level?tone:'#ffb899',level?7:8,7,5)
    if(!level){
     const stub=[tip[0]+r*1.75,tip[1]-r*1.6,tip[2]+r*.54]
-    m.tube(3,6,u=>mix(tip,stub,u),u=>r*(.91-.46*u),'#ff9c8a',7)
+    m.tube(1,6,u=>mix(tip,stub,u),u=>r*(.91-.46*u),'#ff9c8a',7)
     m.ball(stub,[r*.5,r*.58,r*.5],'#ffd1a7',7,6,4)
    }
    if(level)for(const s of [-1,1])spray(tip,.57*a+s*(.23+.57*rand()),len*(.55+rand()*.39),r*.74,level-1)
@@ -69,7 +71,9 @@ function buildReef(m,kind){
    // Broad corrugated laminae grow from gas bladders. The folded margins
    // twist about the midrib so the blades retain volume when seen obliquely.
    const tip=tint('#89d675','#ffe884',rand())
-   m.grid(19,8,(u,v)=>{
+   // A narrow leaf still needs its longitudinal folds. Four transverse
+   // intervals preserve the midrib and both margins on small displays.
+   m.grid(19,m.compact?4:8,(u,v)=>{
     const s=2*v-1,theta=lean*(1-.65*u)+.19*sin(u*6+a)
     const r=1.45*len*u*sin(theta),b=twist+u*1.9+sin(a)
     const rim=sin(u*29+a)*s*s

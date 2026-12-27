@@ -6,27 +6,29 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Океан">
-<link rel="manifest" href="manifest.webmanifest?v=black18">
+<link rel="manifest" href="manifest.webmanifest?v=pacific30">
 <link rel="apple-touch-icon" href="ocean-icon.png">
-<title>Тихий океан · Залив Монтерей, 0–2000 м</title>
-<link rel="stylesheet" href="style.css?v=reef26">
+<title>Тихий океан · От Монтерея до Бездны Челленджера, 0–10 935 м</title>
+<link rel="stylesheet" href="style.css?v=pacific30">
 </head><body>
 <div id="route"><main>
-<canvas id="life" aria-label="Залив Монтерей. Прокручивайте для погружения. Потяните вбок или нажмите стрелки для перемещения. Нажмите на обитателя или табличку, чтобы узнать о нём."></canvas>
+<canvas id="life" aria-label="Тихий океан от Монтерея до Бездны Челленджера. Прокручивайте для погружения. Потяните вбок или нажмите стрелки для перемещения. Нажмите на обитателя или табличку, чтобы узнать о нём."></canvas>
 <div id="unsupported" hidden>Для трёхмерной сцены нужен браузер с поддержкой WebGL.</div>
 <span id="caption" hidden aria-hidden="true"></span>
 <span id="hint" hidden></span>
 <dialog id="chart" aria-label="Карта погружения">
 <header><button id="mapTab" aria-pressed="true" aria-controls="sites">Карта</button>
-<button id="listTab" aria-pressed="false" aria-controls="directory">Все виды <span id="total"></span></button><button id="leaveMap" aria-label="Закрыть карту">×</button></header>
+<button id="listTab" aria-pressed="false" aria-controls="directory">Обитатели <span id="total"></span></button><button id="leaveMap" aria-label="Закрыть карту">×</button></header>
 <section id="directory" hidden>
 <input type="search" id="search" placeholder="Название, латынь или участок" aria-label="Поиск вида" autocomplete="off">
 <div id="results"></div>
 <p id="empty" hidden>Ничего не найдено</p>
 </section>
 <div id="sites"></div>
-<p id="help">Выберите встречу или перетаскивайте воду вбок</p>
+<p id="help">Разные районы Тихого океана объединены по глубине. Потяните воду вбок, чтобы сменить участок.</p>
 </dialog>
+<button id="leaveScope" hidden aria-label="Закрыть микроскоп">Микроскоп　×</button>
+<span hidden aria-hidden="true" id="scale"></span>
 <aside><div id="ticks"></div><button id="depth" aria-haspopup="dialog" aria-controls="chart" title="Карта погружения">0 м</button></aside>
 <nav aria-label="Зоны и обитатели в поле зрения"></nav>
 <article hidden aria-labelledby="name">
@@ -37,23 +39,31 @@
 <figure><div id="photo" role="status"></div><figcaption></figcaption></figure>
 <div id="species"><div id="length"></div><strong></strong><p></p></div><div id="facts" hidden></div></div>
 </article></main></div>
-<script src="water.js?v=reef26" defer></script><script src="fish.js?v=reef26" defer></script><script src="shoal.js?v=reef26" defer></script>
-<script src="atlas.js?v=reef26" defer></script><script src="slope.js?v=reef26" defer></script><script src="arms.js?v=reef26" defer></script><script src="pelagic.js?v=reef26" defer></script><script src="reef.js?v=reef26" defer></script><script src="diversity.js?v=reef26" defer></script><script src="swimmers.js?v=reef26" defer></script><script src="drift.js?v=reef26" defer></script><script src="bottom.js?v=reef26" defer></script><script src="coastguide.js?v=reef26" defer></script><script src="offshore.js?v=reef26" defer></script><script src="tide.js?v=reef26" defer></script><script src="transect.js?v=reef26" defer></script><script src="mesh.js?v=reef26" defer></script><script src="outline.js?v=reef26" defer></script><script src="scene.js?v=reef26" defer></script><script src="photos.js?v=reef26" defer></script>
-<script src="shoals.js?v=reef26" defer></script>
-<script src="shelf.js?v=reef26" defer></script>
-<script src="pelagia.js?v=reef26" defer></script>
-<script src="shoals-data.js?v=reef26" defer></script>
-<script src="shelf-data.js?v=reef26" defer></script>
-<script src="pelagia-data.js?v=reef26" defer></script>
-<script src="expansion.js?v=reef26" defer></script>
-<script src="behavior.js?v=reef26" defer></script>
-<script src="midnight.js?v=reef26" defer></script>
-<script src="seafloor.js?v=reef26" defer></script>
-<script src="midnight-data.js?v=reef26" defer></script>
-<script src="seafloor-data.js?v=reef26" defer></script>
-<script src="depths.js?v=reef26" defer></script>
-<script src="coastlife.js?v=reef26" defer></script>
-<script src="pursuit.js?v=reef26" defer></script>
-<script src="ocean.js?v=reef26" defer></script>
-<script src="chart.js?v=reef26" defer></script>
+<script src="water.js?v=pacific30" defer></script><script src="fish.js?v=pacific30" defer></script><script src="shoal.js?v=pacific30" defer></script>
+<script src="atlas.js?v=pacific30" defer></script><script src="slope.js?v=pacific30" defer></script><script src="arms.js?v=pacific30" defer></script><script src="pelagic.js?v=pacific30" defer></script><script src="reef.js?v=pacific30" defer></script><script src="diversity.js?v=pacific30" defer></script><script src="swimmers.js?v=pacific30" defer></script><script src="drift.js?v=pacific30" defer></script><script src="bottom.js?v=pacific30" defer></script><script src="coastguide.js?v=pacific30" defer></script><script src="offshore.js?v=pacific30" defer></script><script src="tide.js?v=pacific30" defer></script><script src="transect.js?v=pacific30" defer></script><script src="mesh.js?v=pacific30" defer></script><script src="outline.js?v=pacific30" defer></script><script src="scene.js?v=pacific30" defer></script><script src="photos.js?v=pacific30" defer></script>
+<script src="shoals.js?v=pacific30" defer></script>
+<script src="shelf.js?v=pacific30" defer></script>
+<script src="pelagia.js?v=pacific30" defer></script>
+<script src="shoals-data.js?v=pacific30" defer></script>
+<script src="shelf-data.js?v=pacific30" defer></script>
+<script src="pelagia-data.js?v=pacific30" defer></script>
+<script src="expansion.js?v=pacific30" defer></script>
+<script src="behavior.js?v=pacific30" defer></script>
+<script src="midnight.js?v=pacific30" defer></script>
+<script src="seafloor.js?v=pacific30" defer></script>
+<script src="midnight-data.js?v=pacific30" defer></script>
+<script src="seafloor-data.js?v=pacific30" defer></script>
+<script src="abyss.js?v=pacific30" defer></script>
+<script src="trench.js?v=pacific30" defer></script>
+<script src="relics.js?v=pacific30" defer></script>
+<script src="abyssal-models.js?v=pacific30" defer></script>
+<script src="abyss-data.js?v=pacific30" defer></script>
+<script src="trench-data.js?v=pacific30" defer></script>
+<script src="pacific-data.js?v=pacific30" defer></script>
+<script src="depths.js?v=pacific30" defer></script>
+<script src="coastlife.js?v=pacific30" defer></script>
+<script src="pursuit.js?v=pacific30" defer></script>
+<script src="ocean.js?v=pacific30" defer></script>
+<script src="passage.js?v=pacific30" defer></script>
+<script src="chart.js?v=pacific30" defer></script>
 </body></html>

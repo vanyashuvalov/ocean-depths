@@ -5,7 +5,8 @@ let W,H,ppm,d=0,travel=0,targets=[],mouse=null,clock=0,previous=-1
 // Give shallow habitats more scrolling room. The metre reading and all
 // encounter positions are inverse mappings of the same route.
 const stops=[[0,0],[12,.74],[40,1.52],[100,2.85],[200,4.85],[300,6.85],[400,8.85],[500,10.85],
- [610,12.45],[1000,16.35],[2000,24.35]]
+ [610,12.45],[1000,16.35],[2000,24.35],[3000,28.75],[4000,32.15],
+ [6000,37.75],[8500,43.25],[10600,47.03],[10935,49.04]]
 // The last metre belongs at the centre of the visible viewport, including
 // on iOS, where the drawing buffer extends under both browser bars.
 const maxDepth=stops.at(-1)[0],routeSpan=stops.at(-1)[1]-.38
@@ -27,6 +28,26 @@ const Y=m=>bleed+(bleed?viewHeight:H)*(.12+(levels[m]??convert(m,0))-travel)
 let routeLength=1,routeNote=null
 const stage=$('main')
 let restoredScroll=-1,bleed=0,viewHeight=0,followByScript=false
+// Only the colour buffer follows sustained GPU pressure. The ruler,
+// picking buffer, shadows and world units stay fixed through each change.
+const densities=[2,1.5,1.25]
+let density=0,windowFrames=0,slowFrames=0,fastFrames=0,easyWindows=0
+function adaptBuffer(seconds){
+ if(min(W,H)>680||devicePixelRatio<=1.25||document.hidden||seconds<=0||seconds>.2)return
+ if(seconds>.026)slowFrames++
+ if(seconds<.019)fastFrames++
+ if(++windowFrames<48)return
+ // Ignore occasional uploads. Recovery needs several uninterrupted
+ // windows so a single easy frame cannot make the display oscillate.
+ easyWindows=fastFrames>=45&&density?easyWindows+1:0
+ const next=slowFrames>24?min(density+1,densities.length-1):easyWindows>=4?density-1:density
+ windowFrames=slowFrames=fastFrames=0
+ if(next===density)return
+ density=next;easyWindows=0
+ const scale=min(devicePixelRatio,densities[density])
+ if(canvas.width!==Math.round(W*scale))canvas.width=Math.round(W*scale)
+ if(canvas.height!==Math.round(H*scale))canvas.height=Math.round(H*scale)
+}
 function alignStage(){
  if(followByScript)stage.style.setProperty('--offset',scrollY+'px')
 }
@@ -47,7 +68,8 @@ function resize(){
   alignStage()
  }else followByScript=false
  const resized=W&&W!==width
- const scale=min(devicePixelRatio,2)
+ if(min(width,height)>680)density=0
+ const scale=min(devicePixelRatio,densities[density])
  previous=-1
  if(W===width&&H===height&&canvas.width===Math.round(width*scale)&&canvas.height===Math.round(height*scale))return
  W=width;H=height
@@ -69,7 +91,7 @@ if(typeof ResizeObserver!=='undefined'){
 }
 const ticks=Array.from({length:28},()=>$('#ticks').appendChild(document.createElement('span')))
 function ui(){
- const stride=d<12?1:d<42?2:d<505?5:10
+ const stride=d<12?1:d<42?2:d<505?5:d<2000?10:d<4000?20:d<10600?50:20
  const reading=Math.round(d)+' м'
  if(depthButton.textContent!==reading)depthButton.textContent=reading
  depthButton.style.top=(Y(d)-bleed)+'px'
@@ -121,6 +143,7 @@ grip.onlostpointercapture=()=>{if(!closing)resetPull()}
 // The Pacific sardine is covered by its species article. The hydrocoral
 // has no dedicated English page, so link to the genus listing the species.
 function wikiTitle(kind,latin){
+ if(surveySites[kind])return surveySites[kind][4]
  if(deepSites[kind])return deepSites[kind][4]
  if(newSites[kind])return newSites[kind][4]
  return ({dolphin:'Pacific_white-sided_dolphin',bluefish:'Blue_rockfish',thresher:'Common_thresher',
@@ -137,6 +160,7 @@ function wikiTitle(kind,latin){
 const photoCache=new Map(),previews=new Set()
 function photoUrl(kind,small){
  const src=photos[kind][0]
+ if(small&&photos[kind][3])return photos[kind][3]
  // Use the bucket's regional endpoint for the fallback if the global host stalls.
  return small?src.replace('/medium.','/small.').replace('.s3.amazonaws.', '.s3.us-east-1.amazonaws.'):src
 }
@@ -166,6 +190,8 @@ function displayPhoto(kind){
  function render(image){
   if(id!==selection||!image)return
   ready=true
+  image.alt=zones[kind]?.alt??catalog[kind][0]
+  image.className=kind==='microbe'?'micrograph':''
   slot.replaceChildren(image)
   credit.hidden=false
  }
@@ -212,6 +238,12 @@ function show(kind){
   const intro=document.createElement('p')
   intro.textContent=zone.intro
   facts.append(intro)
+  if(kind==='bottomPlate'){
+   const look=document.createElement('button')
+   look.textContent='Рассмотреть пробу под микроскопом'
+   look.onclick=()=>{closeCard();visit(0,microRoute)}
+   facts.append(look)
+  }
   for(const [title,body] of zone.facts){
    const heading=document.createElement('h3'),text=document.createElement('p')
    heading.textContent=title;text.textContent=body
@@ -233,7 +265,7 @@ for(const [key,entry] of Object.entries({...zones,...catalog})){
  b.hidden=true;$('nav').append(b);buttons[key]=b
 }
 $('#close').onclick=closeCard
-addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()})
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(microscope&&card.hidden)leaveScope.onclick();else closeCard()}})
 addEventListener('scroll',()=>{
  // A resize correction is not a request to dismiss the open drawer.
  if(!card.hidden&&abs(scrollY-restoredScroll)>1)closeCard()
@@ -424,7 +456,7 @@ let shown=new Set(),nextShown=new Set()
 function label(group,pointer){
  if(caption.hidden===!!group)caption.hidden=!group
  if(!group)return
- const {kind}=group[0],name=zones[kind]?'О зоне':catalog[kind][0]
+ const {kind}=group[0],name=zones[kind]?.name??catalog[kind][0]
  if(caption.textContent!==name)caption.textContent=name
  // Project the same world anchors as the camera. A single label follows
  // the school centre and stays clear of the highest visible animal.
@@ -432,10 +464,10 @@ function label(group,pointer){
  for(const o of group){
   const x=o.x+pan*o.z,size=typeof o.size==='number'?o.size:o.size[1]
   const rooted=rootedKind(kind)
-  const above=rooted?1:({epiPlate:.36,mesoPlate:.5,bathyPlate:.5,ray:.46,mola:.69,octopus:.32,brooder:.61,seaotter:.52,seadevil:.69,kingcrab:.46,tanner:.42,phantom:.48,bigred:.49,egg:.21,nettle:.54,moon:.51,
+  const above=o.focusY!=null?o.focusY*2:rooted?1:({epiPlate:.36,mesoPlate:.5,bathyPlate:.5,ray:.46,mola:.69,octopus:.32,brooder:.61,seaotter:.52,seadevil:.69,kingcrab:.46,tanner:.42,phantom:.48,bigred:.49,egg:.21,nettle:.54,moon:.51,
     crown:1.12,purple:.43,squid:.65,star:.52,sunflower:.52,crab:.6,redcrab:.6,urchin:.61,anemone:.81,comb:.58,siphon:.58}[kind]||.24)
   left=min(left,x);right=max(right,x)
-  top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted?0:size*above))
+  top=min(top,o.y-size*above);bottom=max(bottom,o.y+(rooted||o.focusY!=null?0:size*above))
  }
  const w=caption.offsetWidth,h=caption.offsetHeight
  const x=clamp((left+right-w)/2,12,W-w-12)
@@ -467,8 +499,18 @@ function dive(target,dt,instant){
  diveSpeed=(diveSpeed-rate*v*dt)*decay
 }
 function frame(ms){
- const t=ms/1000,dt=min(.075,t-lastFrame);lastFrame=t;clock+=dt
+ const t=ms/1000,elapsed=t-lastFrame
  const target=clamp(scrollY/routeLength,0,1)*routeSpan
+ // A stationary phone need not shade the water at 120 Hz behind a
+ // blurred sheet. Always resume immediately on input or a map jump.
+ const idle=previous>=0&&target===travel&&destination===across&&!gesture&&!drag
+ const covered=chart.open||card.hidden===false
+ if(idle&&min(W,H)<=680&&elapsed<(chart.open?.060:covered?.030:.012)){
+  requestAnimationFrame(frame)
+  return
+ }
+ const dt=min(.075,elapsed);lastFrame=t;clock+=dt
+ if(!covered)adaptBuffer(elapsed)
  dive(target,dt,previous<0||reducedMotion.matches)
  d=convert(travel+min(.38,travel*.55),1)
  if(previous!==d){ui();previous=d}
@@ -479,7 +521,7 @@ function frame(ms){
  assemble(dt,pointer)
  updateGuide()
  aimLight(dt)
- const focus=clock<guideUntil&&card.hidden&&!chart.open?guideTarget:null
+ const focus=clock<guideUntil&&card.hidden&&!chart.open&&guideTarget?.kind!=='bottomPlate'?guideTarget:null
  const hovered=renderer.draw({w:W,h:H,t:clock,depth:d,pan,travel,objects,pointer,spot,lamp,across,focus})
  const kind=hovered?.[0].kind
  if(kind&&kind!==previewKind&&abs(diveSpeed)<.45)loadPhoto(kind)

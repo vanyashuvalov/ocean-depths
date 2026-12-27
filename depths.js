@@ -57,7 +57,12 @@ function stockLane(side){
 for(const side of [-1,0,1])stockLane(side)
 
 function deepWater(side,t){
- for(const site of diveLanes[side+1]){
+ const lane=diveLanes[side+1]
+ // The phantom jelly is the only model with a multi-screen trailing edge.
+ const marginScreens=1.6+7*ppm/(viewHeight||H)
+ for(let i=lowerBound(lane,travel-marginScreens);i<lane.length;i++){
+  const site=lane[i]
+  if(site.y>travel+marginScreens)break
   const {kind,m,bottom}=site,y=Y(m),size=ppm*catalog[kind][2]
   // The phantom jelly's ribbons can trail through the next viewport.
   const margin=bottom?H:max(.12*H,(radii[kind]||1)*size+.24*ppm)

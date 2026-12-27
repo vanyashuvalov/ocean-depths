@@ -121,18 +121,25 @@ function meshBuilder(compact=false){
    return [p[0]+r*(a[0]*c+b[0]*s),p[1]+r*(a[1]*c+b[1]*s),p[2]+r*(a[2]*c+b[2]*s)]
   },color,part)
  }
- return {grid,ball,tube,finish}
+ return {grid,ball,tube,finish,compact}
 }
 // Choose the mesh once per viewport scale, never from frame rate. Otherwise
 // details pop as the camera passes an animal or the device warms up.
 const repeatedMeshes=new Set(['lace','kelp','grass','anemone','urchin','star','coral','plumose',
- 'anchovy','mackerel','krill','market','bluefish','lantern','stone0','stone1','stone2','stone3'])
+ 'anchovy','mackerel','krill','market','bluefish','lantern','stone0','stone1','stone2','stone3',
+ 'octopus','barracuda','salmon','nettle','seal','lion','sunflower','ray','leopard','tuna','mola'])
 function compactMesh(kind,pixelsPerMetre){
  return (repeatedMeshes.has(kind)||familyOf[kind]>=10)&&pixelsPerMetre<200
 }
 function modelData(kind,compact=false){
  const m=meshBuilder(compact)
  if(kind.endsWith('Plate'))buildPlate(m,kind)
+ else if(kind==='microbe')buildCell(m)
+ else if(kind==='silt')buildSilt(m)
+ else if(kind==='architeuthis')buildGiantSquid(m)
+ else if(familyOf[kind]===17)buildRelics(m,kind)
+ else if(familyOf[kind]===16)buildTrench(m,kind)
+ else if(familyOf[kind]===15)buildAbyss(m,kind)
  else if(familyOf[kind]===13)buildMidnight(m,kind)
  else if(familyOf[kind]===14)buildSeafloor(m,kind)
  else if(familyOf[kind]===10)buildShoals(m,kind)

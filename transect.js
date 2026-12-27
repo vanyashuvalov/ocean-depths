@@ -176,6 +176,10 @@ function assemble(dt,point){
  // Place in local coordinates, then project only once. Picking, keyboard
  // targets, lighting and movement all consume the same projected positions.
  objects=[];targets=[]
+ if(microscope){
+  if(abs(d-scopeDepth)<2&&abs(across)<.02){sampleView();return}
+  setScope(false)
+ }
  const view=[],hunters=[]
  function area(id,populate){
   const offset=(id-across)*W*sectorWidth
@@ -185,7 +189,8 @@ function assemble(dt,point){
   objects=[]
   // Do not simulate the entire shelf on a kilometre-deep dive.
   if(d<640){populate();populateExpansion(id,clock)}
-  if(d>390)deepWater(id,clock)
+  if(d>390&&d<3300)deepWater(id,clock)
+  if((id===1&&d>700&&d<1150)||d>1810)survey(id,clock)
   for(const o of objects){
    o.x+=offset
    if(food[o.kind])hunters.push(o)
@@ -202,11 +207,13 @@ function assemble(dt,point){
  // The markers live on the canyon line, independently of the upper fauna.
  const width=clamp(W*.174,158,248)
  for(const [m,kind] of zoneStops){
-   const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):0)
+   const end=m===maxDepth
+   const y=Y(m)+(m===0?max(width*.21,viewHeight*.049):end?-.30*viewHeight:0)
    if(y<-.5*width||y>H+.65*width)continue
-   view.push({kind,size:width,x:width*.52+min(96,W*.21)-across*W*sectorWidth,
+   view.push({kind,size:end?width*1.25:width,x:(end?.52*W:width*.52+min(96,W*.21))-across*W*sectorWidth,
     y,z:-.08*ppm,roll:.024*sin(clock*.59+m)-.038,yaw:.21+.09*sin(clock*.46+m),pitch:-.08})
  }
+ updateScale()
  observe(view,hunters,passingStroke(point,dt))
  objects=[]
  for(const o of view){
